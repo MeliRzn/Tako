@@ -27,6 +27,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -54,7 +55,9 @@ private val Hairline = Color(0xFF29292F)
 fun AuthScreen(
     state: AuthUiState,
     onSignIn: (String, String) -> Unit,
-    onRegister: (String, String, String, String) -> Unit
+    onRegister: (String, String, String, String) -> Unit,
+    onVerify: (String) -> Unit,
+    onResendCode: () -> Unit
 ) {
     var registering by rememberSaveable { mutableStateOf(false) }
     var identifier by rememberSaveable { mutableStateOf("") }
@@ -62,6 +65,14 @@ fun AuthScreen(
     var name by rememberSaveable { mutableStateOf("") }
     var username by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
+    var verificationCode by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(state.loginIdentifier) {
+        state.loginIdentifier?.let {
+            identifier = it
+            registering = false
+            verificationCode = ""
+        }
+    }
 
     Box(
         modifier = Modifier.fillMaxSize().background(Color.Black),
@@ -111,57 +122,75 @@ fun AuthScreen(
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     Text(
-                        if (registering) "Criar conta" else "Boas-vindas de volta",
+                        when {
+                            state.verificationEmail != null -> "Confirme seu e-mail"
+                            registering -> "Criar conta"
+                            else -> "Boas-vindas de volta"
+                        },
                         color = Color.White,
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        if (registering) "Preencha seus dados para entrar no TAKO." else "Entre para continuar suas conversas.",
+                        state.notice ?: if (registering) "Preencha seus dados para entrar no TAKO." else "Entre para continuar suas conversas.",
                         color = Color(0xFF9B9BA5),
                         style = MaterialTheme.typography.bodyMedium
                     )
 
-                    if (registering) {
-                        AuthField(name, { name = it.take(32) }, "Nome de exibição", imeAction = ImeAction.Next)
-                        AuthField(email, { email = it.take(254) }, "E-mail", keyboardType = KeyboardType.Email, imeAction = ImeAction.Next)
+                    if (state.verificationEmail != null) {
+                        Text(
+                            state.verificationEmail.orEmpty(),
+                            color = Color.White,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold
+                        )
                         AuthField(
-                            username, { username = it.take(24) }, "Nome de usuário",
-                            supporting = "3–24 caracteres: letras, números e _", imeAction = ImeAction.Next
+                            verificationCode,
+                            { verificationCode = it.filter(Char::isLetterOrDigit).take(64) },
+                            "Código recebido por e-mail",
+                            supporting = "O código expira após 20 minutos.",
+                            imeAction = ImeAction.Done
                         )
                     } else {
-                        AuthField(identifier, { identifier = it.take(254) }, "E-mail ou nome de usuário", imeAction = ImeAction.Next)
+                        if (registering) {
+                            AuthField(name, { name = it.take(32) }, "Nome de exibição", imeAction = ImeAction.Next)
+                            AuthField(email, { email = it.take(254) }, "E-mail", keyboardType = KeyboardType.Email, imeAction = ImeAction.Next)
+                            AuthField(
+                                username, { username = it.take(24) }, "Nome de usuário",
+                                supporting = "3–24 caracteres: letras, números e _", imeAction = ImeAction.Next
+                            )
+                        } else {
+                            AuthField(identifier, { identifier = it.take(254) }, "E-mail ou nome de usuário", imeAction = ImeAction.Next)
+                        }
+                        AuthField(
+                            password,
+                            { password = it.take(256) },
+                            "Senha",
+                            supporting = if (registering) "Mínimo de 10 caracteres" else null,
+                            keyboardType = KeyboardType.Password,
+                            imeAction = ImeAction.Done,
+                            password = true
+                        )
                     }
-                    AuthField(
-                        password,
-                        { password = it.take(256) },
-                        "Senha",
-                        supporting = if (registering) "Mínimo de 10 caracteres" else null,
-                        keyboardType = KeyboardType.Password,
-                        imeAction = ImeAction.Done,
-                        password = true
-                    )
 
                     state.error?.let { message ->
                         Card(
                             shape = RoundedCornerShape(16.dp),
                             colors = CardDefaults.cardColors(containerColor = Color(0xFF321A20))
                         ) {
-                            Text(
-                                message,
-                                Modifier.fillMaxWidth().padding(14.dp),
-                                color = Color(0xFFFFC7CE),
-                                style = MaterialTheme.typography.bodySmall
-                            )
+                            Text(message, Modifier.fillMaxWidth().padding(14.dp), color = Color(0xFFFFC7CE), style = MaterialTheme.typography.bodySmall)
                         }
                     }
 
                     Button(
                         onClick = {
-                            if (registering) onRegister(name, username, email, password)
-                            else onSignIn(identifier, password)
+                            when {
+                                state.verificationEmail != null -> onVerify(verificationCode)
+                                registering -> onRegister(name, username, email, password)
+                                else -> onSignIn(identifier, password)
+                            }
                         },
-                        enabled = !state.isSubmitting && !state.isLoading && formReady(registering, name, username, email, identifier, password),
+                        enabled = !state.isSubmitting && !state.isLoading && if (state.verificationEmail != null) verificationCode.isNotBlank() else formReady(registering, name, username, email, identifier, password),
                         modifier = Modifier.fillMaxWidth().height(56.dp),
                         shape = RoundedCornerShape(18.dp),
                         colors = ButtonDefaults.buttonColors(
@@ -172,18 +201,24 @@ fun AuthScreen(
                         )
                     ) {
                         if (state.isSubmitting) CircularProgressIndicator(Modifier.size(21.dp), strokeWidth = 2.dp)
-                        else Text(if (registering) "Criar minha conta" else "Entrar", fontWeight = FontWeight.Bold)
+                        else Text(if (state.verificationEmail != null) "Confirmar e-mail" else if (registering) "Criar minha conta" else "Entrar", fontWeight = FontWeight.Bold)
                     }
 
-                    TextButton(
-                        onClick = { registering = !registering },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            if (registering) "Já tem conta?  Entrar" else "Ainda não tem conta?  Cadastre-se",
-                            color = TakoViolet,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                    if (state.verificationEmail != null) {
+                        TextButton(onClick = onResendCode, modifier = Modifier.fillMaxWidth(), enabled = !state.isSubmitting) {
+                            Text("Reenviar código", color = TakoViolet, fontWeight = FontWeight.SemiBold)
+                        }
+                        TextButton(onClick = { registering = false; verificationCode = "" }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Voltar para entrar", color = Color(0xFF9B9BA5))
+                        }
+                    } else {
+                        TextButton(onClick = { registering = !registering }, modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                if (registering) "Já tem conta?  Entrar" else "Ainda não tem conta?  Cadastre-se",
+                                color = TakoViolet,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
                 }
             }

@@ -7,6 +7,7 @@ import com.tako.app.data.local.SecureSessionStore
 import com.tako.app.data.remote.AuthApi
 import com.tako.app.data.remote.AuthApiException
 import com.tako.app.data.remote.AuthUser
+import com.tako.app.data.remote.RegistrationResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,6 +21,9 @@ import kotlinx.coroutines.withContext
     val isSubmitting: Boolean = false,
     val user: AuthUser? = null,
     val accessToken: String? = null,
+    val verificationEmail: String? = null,
+    val loginIdentifier: String? = null,
+    val notice: String? = null,
     val error: String? = null
 )
 
@@ -38,8 +42,26 @@ class AuthViewModel(
     }
 
     fun register(name: String, handle: String, email: String, password: String) = submit {
-        val session = api.register(name.trim(), handle.trim(), email.trim(), password)
-        establish(session.accessToken, session.refreshToken, session.user)
+        when (val result = api.register(name.trim(), handle.trim(), email.trim(), password)) {
+            is RegistrationResult.Session -> establish(result.value.accessToken, result.value.refreshToken, result.value.user)
+            RegistrationResult.NeedsEmailVerification -> _state.value = AuthUiState(
+                isLoading = false,
+                verificationEmail = email.trim(),
+                notice = "Enviamos um código para seu e-mail. Digite-o abaixo para ativar sua conta."
+            )
+        }
+    }
+
+    fun verifyEmail(code: String) = submit {
+        val email = _state.value.verificationEmail ?: return@submit
+        api.verifyEmail(email, code)
+        _state.value = AuthUiState(isLoading = false, loginIdentifier = email, notice = "E-mail confirmado. Agora entre com sua senha.")
+    }
+
+    fun resendVerification() = submit {
+        val email = _state.value.verificationEmail ?: return@submit
+        api.resendVerification(email)
+        _state.value = _state.value.copy(isSubmitting = false, notice = "Se a conta ainda aguarda confirmação, enviamos um novo código.", error = null)
     }
 
     fun logout() {

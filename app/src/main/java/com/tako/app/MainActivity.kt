@@ -87,7 +87,9 @@ private fun TakoApp(authViewModel: AuthViewModel, communityApi: CommunityApi) {
         authState.user == null -> AuthScreen(
             state = authState,
             onSignIn = authViewModel::signIn,
-            onRegister = authViewModel::register
+            onRegister = authViewModel::register,
+            onVerify = authViewModel::verifyEmail,
+            onResendCode = authViewModel::resendVerification
         )
         else -> SignedInShell(authState.user!!, authState.accessToken!!, communityApi, authViewModel::logout)
     }

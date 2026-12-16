@@ -26,11 +26,23 @@ class AuthApi(baseUrl: String) : AutoCloseable {
         }
     }
 
-    suspend fun register(name: String, handle: String, email: String, password: String): AuthSession = request(
-        "/v1/register",
-        JSONObject().put("name", name.trim()).put("handle", handle.trim())
-            .put("email", email.trim()).put("password", password).put("device", "Android")
-    ).toAuthSession()
+    suspend fun register(name: String, handle: String, email: String, password: String): RegistrationResult {
+        val response = request(
+            "/v1/register",
+            JSONObject().put("name", name.trim()).put("handle", handle.trim())
+                .put("email", email.trim()).put("password", password).put("device", "Android")
+        )
+        return if (response.optBoolean("verification_required")) RegistrationResult.NeedsEmailVerification
+        else RegistrationResult.Session(response.toAuthSession())
+    }
+
+    suspend fun verifyEmail(email: String, code: String) {
+        request("/v1/verify", JSONObject().put("email", email.trim()).put("code", code.trim()))
+    }
+
+    suspend fun resendVerification(email: String) {
+        request("/v1/resend", JSONObject().put("email", email.trim()))
+    }
 
     suspend fun login(identifier: String, password: String): AuthSession {
         val trimmed = identifier.trim()
@@ -104,5 +116,9 @@ data class AuthUser(
     val name: String = username
 )
 data class AuthSession(val accessToken: String, val refreshToken: String, val expiresInSeconds: Long, val user: AuthUser)
+sealed interface RegistrationResult {
+    data class Session(val value: AuthSession) : RegistrationResult
+    data object NeedsEmailVerification : RegistrationResult
+}
 data class StoredTokens(val accessToken: String, val refreshToken: String)
 class AuthApiException(message: String, val statusCode: Int? = null) : Exception(message)
