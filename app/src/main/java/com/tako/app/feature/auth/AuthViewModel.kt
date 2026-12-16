@@ -1,5 +1,6 @@
 package com.tako.app.feature.auth
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -8,6 +9,7 @@ import com.tako.app.data.remote.AuthApi
 import com.tako.app.data.remote.AuthApiException
 import com.tako.app.data.remote.AuthUser
 import com.tako.app.data.remote.RegistrationResult
+import com.tako.app.data.remote.PushRegistration
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,7 +31,8 @@ import kotlinx.coroutines.withContext
 
 class AuthViewModel(
     private val api: AuthApi,
-    private val sessions: SecureSessionStore
+    private val sessions: SecureSessionStore,
+    private val appContext: Context
 ) : ViewModel() {
     private val _state = MutableStateFlow(AuthUiState())
     val state: StateFlow<AuthUiState> = _state.asStateFlow()
@@ -81,7 +84,10 @@ class AuthViewModel(
         if (_state.value.user == null) return
         viewModelScope.launch {
             val tokens = withContext(Dispatchers.IO) { sessions.read() }
-            if (tokens != null) runCatching { api.logout(tokens.accessToken) }
+            if (tokens != null) {
+                runCatching { PushRegistration.unregister(appContext, tokens.accessToken) }
+                runCatching { api.logout(tokens.accessToken) }
+            }
             withContext(Dispatchers.IO) { sessions.clear() }
             _state.value = AuthUiState(isLoading = false)
         }
@@ -105,6 +111,7 @@ class AuthViewModel(
         val saved = withContext(Dispatchers.IO) { sessions.save(accessToken, refreshToken) }
         if (!saved) throw IllegalStateException("Não foi possível salvar a sessão com segurança neste aparelho.")
         _state.value = AuthUiState(isLoading = false, user = user, accessToken = accessToken)
+        viewModelScope.launch(Dispatchers.IO) { runCatching { PushRegistration.refresh(appContext, accessToken) } }
     }
 
     private suspend fun restoreSession() {
@@ -127,6 +134,7 @@ class AuthViewModel(
                 refreshed.user
             }
             _state.value = AuthUiState(isLoading = false, user = user, accessToken = activeAccessToken)
+            viewModelScope.launch(Dispatchers.IO) { runCatching { PushRegistration.refresh(appContext, activeAccessToken) } }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -149,11 +157,11 @@ class AuthViewModel(
         else -> "Não foi possível conectar à API do TAKO. Verifique a conexão e tente novamente."
     }
 
-    class Factory(private val api: AuthApi, private val sessions: SecureSessionStore) : ViewModelProvider.Factory {
+    class Factory(private val api: AuthApi, private val sessions: SecureSessionStore, private val context: Context) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             require(modelClass.isAssignableFrom(AuthViewModel::class.java))
-            return AuthViewModel(api, sessions) as T
+            return AuthViewModel(api, sessions, context.applicationContext) as T
         }
     }
 }

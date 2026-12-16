@@ -80,7 +80,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val authViewModel = ViewModelProvider(
             this,
-            AuthViewModel.Factory(AuthApi(BuildConfig.API_BASE_URL), SecureSessionStore(applicationContext))
+            AuthViewModel.Factory(AuthApi(BuildConfig.API_BASE_URL), SecureSessionStore(applicationContext), applicationContext)
         )[AuthViewModel::class.java]
         communityApi = CommunityApi(AuthApi(BuildConfig.API_BASE_URL))
         setContent { TakoTheme { TakoApp(authViewModel, communityApi!!) } }

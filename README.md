@@ -62,6 +62,24 @@ Não coloque esses valores em arquivos do projeto, workflow, issues ou mensagens
 
 Este sandbox não possui JDK nem Android SDK, então a compilação Android é validada pelo runner do GitHub. A integração não consegue cadastrar secrets do repositório automaticamente: é necessário inserir os três secrets uma vez nas configurações acima.
 
+## Firebase no Android (integração parcial/configuração pendente)
+
+O identificador Android é `com.tako.app` (não alterado). Firebase é complementar; autenticação, dados, autorização e sincronização continuam na API Tako. Não há Firebase Auth, Firestore ou Realtime Database.
+
+- FCM usa o token de instalação e registra-o na API autenticada `PUT /v1/push` depois de obter sessão; revoga em `DELETE /v1/push` no logout e tenta registrar novamente após rotação do token/restauração da sessão. O conteúdo visual da notificação é genérico; o push não é fonte de dados/autorização. A sincronização ao tocar, deep link para telas específicas e preferências/canais escolhidos pelo usuário ainda precisam ser conectados à navegação/telas.
+- A integração FCM do cliente só inicializa após adicionar o arquivo do Console em `app/google-services.json` (esse arquivo não está incluído). Crie/registre app Android com package `com.tako.app`, ative Cloud Messaging e baixe a configuração. É configuração client-side, não credencial administrativa. Não inclua service account, chave privada ou credenciais backend no APK.
+- Firebase Analytics e Crashlytics estão declarados, mas a coleta começa desativada por padrão; Performance Monitoring também está desativado por padrão. Não há tela de consentimento/opt-in implementada ainda, então nenhuma coleta é ativada automaticamente. Não são enviados IDs de usuário, mensagens, nomes, tokens de sessão ou conteúdo privado como eventos.
+- Remote Config está incluído como dependência, mas ainda não tem chaves/valores consumidos pelo app; os comportamentos permanecem locais. Não há App Distribution upload configurado/testado; isso depende da associação Firebase e identidade de CI autorizada. O plugin do Google Services/Crashlytics/Performance só é aplicado localmente quando `app/google-services.json` existe para que builds sem configuração continuem possíveis.
+- A versão Firebase fixada é BoM `34.19.0`, preservando `minSdk 23` (não elevar API mínima sem decisão explícita). O BoM 35 requer compatibilidade de API mínima diferente para algumas bibliotecas.
+
+### Configuração externa necessária
+
+1. No Firebase Console, crie/selecione o projeto Tako, adicione app Android `com.tako.app`, habilite Cloud Messaging, Analytics/Crashlytics/Performance conforme política de consentimento e baixe `google-services.json` para `app/google-services.json`.
+2. Confirme credenciais/configuração FCM administrativa exclusivamente no backend Go: o código backend consultado usa `FCM_CREDENTIALS` no servidor. O app não recebe essa chave.
+3. Para distribuição, habilite App Distribution no Console e configure autenticação CI restrita (service account/ADC) e grupo de testadores. Não reutilize os secrets de assinatura para Firebase. O artefato assinado requer os três secrets de release descritos acima.
+
+**Estado verificado nesta alteração:** implementação cliente de registro/remoção FCM e serviço de notificação adicionada; não compilada neste ambiente (não há Gradle nem `gradlew`) e não validada em dispositivo. Sem `google-services.json`, projeto/FCM configurados, consentimento e credenciais, não é possível afirmar entrega de push, recebimento Firebase, crash reports ou distribuição. LiveKit e a interface de chamadas ainda não estão integrados ao app; permanecem dependentes dos endpoints/tokens oficiais.
+
 ## Arquitetura e próximos passos
 
 - Android: Kotlin, Compose, MVVM, Ktor Client e tokens cifrados pelo Android Keystore.

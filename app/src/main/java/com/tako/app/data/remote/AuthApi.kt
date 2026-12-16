@@ -60,6 +60,10 @@ class AuthApi(baseUrl: String) : AutoCloseable {
         return response.bodyAsText().asResponse(response.status.value).toAuthUser()
     }
 
+    suspend fun registerPush(accessToken: String, token: String) = PushApi(this).register(accessToken, token)
+
+    suspend fun unregisterPush(accessToken: String) = PushApi(this).unregister(accessToken)
+
     suspend fun logout(accessToken: String) {
         val response = client.delete("$baseUrl/v1/session") { bearerAuth(accessToken) }
         if (response.status.value !in 200..299) response.bodyAsText().asResponse(response.status.value)
