@@ -13,7 +13,7 @@ Plataforma nativa Android para comunicação e comunidades. O repositório foi i
 - `:app` usa Kotlin 2.0.21 e Jetpack Compose.
 - `minSdk 23` (Android 6.0), para ampliar cobertura inicial. APIs posteriores devem ser protegidas por verificações de versão; recursos que não existam no API 23 devem ter alternativa ou indisponibilidade explícita.
 
-Abra o diretório raiz no Android Studio e aguarde a sincronização do Gradle. Este sandbox não possui Java/Android SDK e não consegue baixar o SDK diretamente dos repositórios oficiais, então a compilação é configurada para ocorrer no GitHub Actions (`.github/workflows/android-build.yml`). O workflow compila o APK de depuração e publica o artefato `tako-debug-apk` por 14 dias após o job terminar com sucesso.
+Abra o diretório raiz no Android Studio e aguarde a sincronização do Gradle. Este sandbox não possui Java/Android SDK e não consegue baixar o SDK diretamente dos repositórios oficiais, então a compilação ocorre no GitHub Actions (`.github/workflows/android-build.yml`), usando o Android SDK já instalado na imagem oficial do runner. O workflow compila o APK de depuração e publica o artefato `tako-debug-apk` por 14 dias após o job terminar com sucesso.
 
 ## Arquitetura planejada
 
