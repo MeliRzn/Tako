@@ -1,0 +1,6 @@
+apiVersion: 1
+providers:
+  - name: Tako
+    type: file
+    options:
+      path: /etc/grafana/tako

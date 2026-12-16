@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="pt-BR">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>Tako · Moderação</title
+  ><style>
+    body {
+      max-width: 880px;
+      margin: 8vh auto;
+      padding: 20px;
+      background: #10141e;
+      color: #eef;
+      font: 17px system-ui;
+    }
+    input,
+    button,
+    article {
+      border: none;
+      border-radius: 10px;
+      padding: 14px;
+      margin: 5px;
+      background: #232c40;
+      color: white;
+    }
+    button {
+      background: #6554d9;
+      cursor: pointer;
+    }
+    #cards {
+      display: flex;
+      flex-wrap: wrap;
+    }
+    b {
+      display: block;
+      font-size: 28px;
+      color: #83f1cf;
+    }
+    article {
+      overflow-wrap: anywhere;
+    }
+  </style>
+  <h1>Tako / Moderação</h1>
+  <form>
+    <input name="handle" placeholder="Usuário" required /><input
+      name="password"
+      placeholder="Senha"
+      type="password"
+      required
+    /><input name="otp" placeholder="2FA, se ativo" /><button>Entrar</button>
+  </form>
+  <button hidden id="exit">Sair</button
+  ><button hidden id="reload">Atualizar</button>
+  <p id="statusMsg"></p>
+  <section id="cards"></section>
+  <main></main>
+  <script>
+    const form = document.querySelector("form"),
+      reports = document.querySelector("main");
+    let token = "";
+    async function request(path, method = "GET", body) {
+      const res = await fetch("/v1/" + path, {
+        method,
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer " + token,
+        },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json();
+      if (!res.ok) throw Error(data.error);
+      return data;
+    }
+    async function load() {
+      const [stats, items] = await Promise.all([
+        request("admin/stats"),
+        request("admin/reports"),
+      ]);
+      if (!token) return;
+      cards.replaceChildren();
+      reports.replaceChildren();
+      form.hidden = true;
+      exit.hidden = reload.hidden = false;
+      statusMsg.textContent = "Visão global";
+      for (const [k, v] of Object.entries(stats)) {
+        let card = document.createElement("article");
+        card.textContent = k;
+        let n = document.createElement("b");
+        n.textContent = v;
+        card.append(n);
+        cards.append(card);
+      }
+      reports.textContent = "Denúncias abertas: " + Object.keys(items).length;
+      for (const [id, item] of Object.entries(items)) {
+        let row = document.createElement("article");
+        row.textContent =
+          new Date(item.at).toLocaleString() +
+          " · Comunidade " +
+          item.community +
+          " · Alvo " +
+          item.target +
+          " · " +
+          item.action;
+        let btn = document.createElement("button");
+        btn.textContent = "Resolver";
+        btn.onclick = async () => {
+          try {
+            await request("admin/reports/" + id, "DELETE");
+            await load();
+          } catch (e) {
+            statusMsg.textContent = e.message;
+          }
+        };
+        row.append(btn);
+        reports.append(row);
+      }
+    }
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const session = await request(
+          "login",
+          "POST",
+          Object.fromEntries(new FormData(form)),
+        );
+        form.reset();
+        token = session.token;
+        await load();
+      } catch (err) {
+        statusMsg.textContent = err.message;
+        if (token) await request("session", "DELETE").catch(() => {});
+        token = "";
+      }
+    };
+    exit.onclick = async () => {
+      try {
+        await request("session", "DELETE");
+      } finally {
+        location.reload();
+      }
+    };
+    reload.onclick = () =>
+      load().catch((e) => (statusMsg.textContent = e.message));
+  </script>
+</html>

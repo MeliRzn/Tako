@@ -1,0 +1,95 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: tako
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD}
+    volumes:
+      - database:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD, pg_isready, -U, tako]
+      interval: 3s
+      retries: 15
+  redis:
+    image: redis:7-alpine
+    command: [redis-server, --save, "", --appendonly, "no"]
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 3s
+      retries: 15
+  api:
+    build: .
+    depends_on:
+      redis:
+        condition: service_healthy
+      db:
+        condition: service_healthy
+    environment:
+      METRICS_ADDR: ":9091"
+      REDIS_ADDR: redis:6379
+      TAKO_ADMINS: ${TAKO_ADMINS:-}
+      LIVEKIT_URL: ${LIVEKIT_URL:-}
+      LIVEKIT_KEY: ${LIVEKIT_KEY:-}
+      LIVEKIT_SECRET: ${LIVEKIT_SECRET:-}
+      BOT_URL: ${BOT_URL:-}
+      BOT_SECRET: ${BOT_SECRET:-}
+      BOT_CHANNEL: ${BOT_CHANNEL:-}
+      FCM_CREDENTIALS: ${FCM_CREDENTIALS:-}
+      S3_ENDPOINT: ${S3_ENDPOINT:-}
+      S3_BUCKET: ${S3_BUCKET:-}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-}
+      PUBLIC_URL: ${PUBLIC_URL:-}
+      TRUSTED_PROXY_IP: ${TRUSTED_PROXY_IP:-}
+      SMTP_ADDR: ${SMTP_ADDR:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      DATABASE_URL: postgres://tako:${POSTGRES_PASSWORD}@db/tako?sslmode=disable
+    volumes:
+      - media:/data
+      - ./secrets:/run/tako:ro
+    ports:
+      - '127.0.0.1:8080:8080'
+  prometheus:
+    profiles: [monitor]
+    image: prom/prometheus:v3.5.0
+    volumes:
+      - ./ops/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prom:/prometheus
+  grafana:
+    profiles: [monitor]
+    image: grafana/grafana:12.1.1
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-}
+    depends_on: [prometheus]
+    ports: ['127.0.0.1:3000:3000']
+    volumes:
+      - graf:/var/lib/grafana
+      - ./ops/datasource.yml:/etc/grafana/provisioning/datasources/tako.yml:ro
+      - ./ops/dashboard.yml:/etc/grafana/provisioning/dashboards/tako.yml:ro
+      - ./ops/dashboard.json:/etc/grafana/tako/dashboard.json:ro
+  backup:
+    image: postgres:17-alpine
+    profiles: [backup]
+    restart: on-failure:3
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGUSER: tako
+      PGDATABASE: tako
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD}
+      BACKUP_LOOP: "1"
+    volumes:
+      - media:/data:ro
+      - ./backups:/backups
+      - ./tools/backup.sh:/backup.sh:ro
+    entrypoint: [sh, /backup.sh]
+volumes:
+  graf:
+  prom:
+  database:
+  media:

@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Tako · Conta</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100svh;
+        display: grid;
+        place-items: center;
+        background:
+          radial-gradient(circle at 30% 0, #302654, transparent 60%), #101221;
+        color: #f8f7ff;
+        font: 16px/1.5 system-ui;
+        padding: 16px;
+      }
+      main {
+        width: min(100%, 440px);
+        background: #1d1e32;
+        border: 1px solid #ffffff20;
+        border-radius: 24px;
+        padding: clamp(20px, 6vw, 38px);
+        box-shadow: 0 30px 90px #0004;
+      }
+      strong {
+        font-size: 28px;
+        letter-spacing: -1px;
+      }
+      span {
+        color: #67e8ce;
+      }
+      h1 {
+        font-size: 26px;
+        margin: 32px 0 8px;
+      }
+      p {
+        color: #c4c2db;
+        overflow-wrap: anywhere;
+      }
+      label {
+        display: block;
+        margin-top: 16px;
+        font-size: 14px;
+      }
+      input,
+      button {
+        display: block;
+        width: 100%;
+        padding: 13px 14px;
+        font: inherit;
+        color: inherit;
+        border-radius: 12px;
+        margin-top: 6px;
+        border: 1px solid #ffffff30;
+        background: #101221;
+      }
+      button {
+        margin-top: 22px;
+        font-weight: 650;
+        background: #7253e1;
+        border: none;
+        cursor: pointer;
+      }
+      button:disabled {
+        opacity: 0.6;
+        cursor: wait;
+      }
+      #again {
+        background: transparent;
+        color: #c9baff;
+        margin-top: 8px;
+      }
+      #result {
+        font-size: 14px;
+        color: #8bebd7;
+        margin-bottom: 0;
+      }
+      [hidden] {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <strong>Tako<span>.</span></strong>
+      <h1 id="title">Confirmar e-mail</h1>
+      <p id="hint">
+        Confirme apenas se foi você quem solicitou o cadastro ou vínculo no
+        Tako.
+      </p>
+      <noscript
+        >Ative o JavaScript ou use o código diretamente no aplicativo.</noscript
+      >
+      <form id="form" method="post">
+        <label
+          >E-mail<input
+            id="email"
+            autocomplete="email"
+            type="email"
+            required /></label
+        ><label
+          >Código recebido<input
+            id="code"
+            spellcheck="false"
+            autocomplete="one-time-code"
+            required
+        /></label>
+        <section hidden id="recovery">
+          <label
+            >Nova senha<input
+              type="password"
+              id="password"
+              autocomplete="new-password"
+              placeholder="No mínimo 10 caracteres" /></label
+          ><label
+            >Repita a nova senha<input
+              type="password"
+              id="repeat"
+              autocomplete="new-password" /></label
+          ><label
+            >Código 2FA, se ativado<input id="otp" autocomplete="off"
+          /></label>
+        </section>
+        <button id="submitBtn">Confirmar e-mail</button
+        ><button id="again" type="button">Enviar novo código</button>
+      </form>
+      <p id="result" role="status" aria-live="polite"></p>
+    </main>
+    <script>
+      const el = (id) => document.getElementById(id),
+        reset = location.pathname === "/redefinir-senha",
+        params = new URLSearchParams(location.hash.slice(1));
+      history.replaceState(null, "", location.pathname);
+      el("email").value = params.get("email") || "";
+      el("code").value = params.get("code") || "";
+      if (reset) {
+        el("title").textContent = "Redefinir senha";
+        el("hint").textContent =
+          "Escolha uma nova senha. Todos os dispositivos serão desconectados.";
+        el("submitBtn").textContent = "Salvar nova senha";
+        el("recovery").hidden = false;
+        el("password").required = el("repeat").required = true;
+      }
+      async function send(resend) {
+        const result = el("result"),
+          data = { email: el("email").value.trim() };
+        if (!el("email").reportValidity()) return;
+        if (!resend) {
+          data.code = el("code").value.trim();
+          if (reset) {
+            data.password = el("password").value;
+            data.otp = el("otp").value.trim();
+            if (data.password !== el("repeat").value) {
+              result.textContent = "As senhas não coincidem.";
+              return;
+            }
+          }
+        }
+        const action = resend
+          ? reset
+            ? "forgot"
+            : "resend"
+          : reset
+            ? "reset"
+            : "verify";
+        el("again").disabled = el("submitBtn").disabled = true;
+        result.textContent = "Aguarde…";
+        const controller = new AbortController(),
+          timer = setTimeout(() => controller.abort(), 20000);
+        try {
+          const response = await fetch("/v1/" + action, {
+            method: "POST",
+            signal: controller.signal,
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(data),
+          });
+          const body = await response.json().catch(() => null);
+          if (!response.ok || !body) {
+            result.textContent =
+              response.status === 429
+                ? "Muitas tentativas. Aguarde um minuto."
+                : body?.error || "Serviço indisponível. Tente mais tarde.";
+            return;
+          }
+          if (resend) {
+            el("code").value = "";
+            result.textContent =
+              "Se o endereço for elegível, você receberá um novo código. Verifique também o spam.";
+            return;
+          }
+          el("form").reset();
+          el("form").hidden = true;
+          el("title").textContent = reset
+            ? "Senha atualizada!"
+            : "E-mail confirmado!";
+          el("hint").textContent = "Volte ao aplicativo Tako e faça login.";
+          result.textContent = "Você já pode fechar esta página.";
+        } catch (e) {
+          result.textContent =
+            "Não foi possível obter a resposta. Confira sua conexão e tente entrar no app antes de repetir.";
+        } finally {
+          clearTimeout(timer);
+          el("again").disabled = el("submitBtn").disabled = false;
+        }
+      }
+      el("form").onsubmit = (e) => {
+        e.preventDefault();
+        send(false);
+      };
+      el("again").onclick = () => send(true);
+    </script>
+  </body>
+</html>

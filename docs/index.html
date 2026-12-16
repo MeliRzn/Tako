@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="pt-BR">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>Tako — Referência da API</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: auto;
+      max-width: 1040px;
+      background: #10141e;
+      color: #f1f5ff;
+      font: 16px/1.55 system-ui;
+      padding: 32px 5%;
+    }
+    nav,
+    summary {
+      display: flex;
+      gap: 15px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    nav strong {
+      margin-right: auto;
+      font-size: 23px;
+    }
+    a {
+      color: #88ddc7;
+    }
+    h1 {
+      font-size: clamp(32px, 6vw, 52px);
+      letter-spacing: -0.05em;
+      margin: 55px 0 0;
+    }
+    h2 {
+      font-size: 19px;
+      margin-top: 40px;
+    }
+    p,
+    small {
+      color: #abb8ce;
+    }
+    input,
+    details {
+      background: #191f2d;
+      color: inherit;
+      border: 1px solid #30394c;
+      border-radius: 10px;
+      padding: 15px;
+      width: 100%;
+      font: inherit;
+    }
+    input {
+      margin-top: 18px;
+    }
+    details {
+      margin: 7px 0;
+    }
+    summary {
+      cursor: pointer;
+      overflow-wrap: anywhere;
+    }
+    summary b {
+      font: 700 13px monospace;
+      color: #7ce0c0;
+      width: 56px;
+    }
+    summary small {
+      margin-left: auto;
+    }
+    code {
+      overflow-wrap: anywhere;
+    }
+    pre {
+      overflow: auto;
+      background: #10141e;
+      padding: 14px;
+      border-radius: 6px;
+      color: #b5dbff;
+    }
+    details[open] {
+      border-color: #6e83a8;
+    }
+  </style>
+  <nav>
+    <strong>Tako <small>/ API v1</small></strong
+    ><a href="INTEGRACAO.md">Guia de integração</a
+    ><a href="openapi.json" download>Baixar OpenAPI</a>
+  </nav>
+  <h1>Referência da API</h1>
+  <p id="count">Carregando operações…</p>
+  <input
+    type="search"
+    placeholder="Buscar por rota, método ou descrição"
+    aria-label="Buscar"
+    id="search"
+  />
+  <main></main>
+  <script>
+    const main = document.querySelector("main"),
+      search = document.querySelector("#search");
+    function node(parent, tag, text) {
+      let el = document.createElement(tag);
+      el.textContent = text;
+      parent.append(el);
+      return el;
+    }
+    fetch("openapi.json")
+      .then((r) => r.json())
+      .then((spec) => {
+        const ops = Object.entries(spec.paths).flatMap(([path, verbs]) =>
+          Object.entries(verbs).map(([verb, o]) => ({
+            path,
+            verb: verb.toUpperCase(),
+            ...o,
+          })),
+        );
+        function draw() {
+          main.replaceChildren();
+          let last = "",
+            n = 0;
+          for (const op of ops) {
+            if (
+              ![op.path, op.verb, op.summary, op.tags[0]]
+                .join(" ")
+                .toLowerCase()
+                .includes(search.value.toLowerCase().trim())
+            )
+              continue;
+            n++;
+            if (op.tags[0] !== last) node(main, "h2", (last = op.tags[0]));
+            const d = node(main, "details", ""),
+              s = node(d, "summary", "");
+            node(s, "b", op.verb);
+            node(s, "code", op.path);
+            node(s, "small", op.security ? "Pública / Upgrade" : "Bearer");
+            node(d, "p", op.summary);
+            const json = (label, data) => {
+              node(d, "strong", label);
+              node(
+                d,
+                "pre",
+                JSON.stringify(
+                  data,
+                  (k, v) =>
+                    v?.$ref
+                      ? spec.components.schemas[v.$ref.split("/").pop()]
+                      : v,
+                  2,
+                ),
+              );
+            };
+            if (op.parameters.length) json("Parâmetros", op.parameters);
+            if (op.requestBody) json("Corpo", op.requestBody.content);
+            json("Respostas", op.responses);
+          }
+          document.querySelector("#count").textContent =
+            n +
+            " operações · Selecione uma rota para consultar os campos e respostas.";
+        }
+        search.oninput = draw;
+        draw();
+      })
+      .catch(
+        () =>
+          (document.querySelector("#count").textContent =
+            "Não foi possível carregar o contrato. Abra /docs/ pelo servidor Tako."),
+      );
+  </script>
+</html>
