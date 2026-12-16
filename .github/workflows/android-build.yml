@@ -104,10 +104,6 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
-      - name: Explain missing release signing secrets
-        if: ${{ github.ref == 'refs/heads/main' && env.TAKO_RELEASE_KEYSTORE_B64 == '' }}
-        run: echo 'Release APK not built: configure the three TAKO_RELEASE_* repository secrets described in README.md.' >> "$GITHUB_STEP_SUMMARY"
-
   backend-test:
     name: Test Go API and PostgreSQL auth
     runs-on: ubuntu-latest
