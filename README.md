@@ -4,7 +4,7 @@ Plataforma nativa Android para comunicação e comunidades. O repositório foi i
 
 ## Estado atual
 
-**Fase 1 — fundação inicial:** módulo Android nativo, Compose, tema escuro profundo fixo e uma tela inicial de produto. Ainda não há autenticação real, backend, banco local, transporte em tempo real nem APK validado. Nenhuma credencial ou segredo deve ser incluído no código.
+**Fundação Android:** módulo nativo em Kotlin/Compose, tema escuro profundo, navegação inicial e persistência Room. A tela Comunidades permite criar e excluir rascunhos locais, identificados explicitamente como não publicados e não compartilhados. Ainda não há autenticação real, backend, servidores remotos, mensagens, transporte em tempo real nem chamadas. Nenhuma credencial ou segredo deve ser incluído no código.
 
 ## Requisitos de desenvolvimento
 
