@@ -45,16 +45,19 @@ jobs:
         shell: bash
         run: |
           set +e
-          gradle --no-daemon :app:assembleDebug 2>&1 | tee gradle-build.log
+          gradle --no-daemon --stacktrace :app:assembleDebug 2>&1 | tee gradle-build.log
           result=${PIPESTATUS[0]}
           if [ "$result" -ne 0 ]; then
-            echo "Gradle diagnostics (last 35 lines):"
-            tail -n 35 gradle-build.log | while IFS= read -r line; do
+            diagnostics=$(grep -E '(^FAILURE:|^\* What went wrong:|^Execution failed|^e: |error:|Caused by:|OutOfMemoryError|No space left|Could not)' gradle-build.log | tail -n 12 || true)
+            if [ -z "$diagnostics" ]; then
+              diagnostics=$(tail -n 12 gradle-build.log)
+            fi
+            while IFS= read -r line; do
               escaped=${line//'%'/'%25'}
               escaped=${escaped//$'\r'/'%0D'}
               escaped=${escaped//$'\n'/'%0A'}
-              echo "::error title=Gradle build output::$escaped"
-            done
+              echo "::error title=Gradle failure detail::$escaped"
+            done <<< "$diagnostics"
           fi
           exit "$result"
 
