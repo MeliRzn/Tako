@@ -17,6 +17,8 @@ Este é o manual do servidor e do aplicativo. A referência completa está no fi
 |---|---|
 | `DATABASE_URL` | URL PostgreSQL para execução direta. Compose monta a URL interna usando `POSTGRES_PASSWORD`. |
 | `REDIS_ADDR` | `host:porta` para o limite compartilhado de requisições, definido como `redis:6379` no Compose. |
+| `PUBLIC_URL` | Origem HTTPS pública, sem caminho, como `https://tako.lagoshost.com.br`. Habilita os botões nos e-mails. |
+| `TRUSTED_PROXY_IP` | IP exato do proxy visto pela API. Apenas esse IP pode informar `X-Real-IP`; deixe vazio sem proxy. |
 | `SMTP_ADDR`, `SMTP_FROM`, `SMTP_USER`, `SMTP_PASSWORD` | `host:587`, remetente, usuário e senha. Envio assíncrono com STARTTLS e certificado válido. Sem endereço ou remetente válidos, envio retorna 503. |
 | `TAKO_ADMINS` | IDs de contas administradoras, separados por vírgulas. Não use nomes ou e-mails. |
 | `LIVEKIT_URL`, `LIVEKIT_KEY`, `LIVEKIT_SECRET` | URL pública WSS, chave de API e segredo de pelo menos 32 bytes do projeto LiveKit. |
@@ -99,6 +101,10 @@ if (!resposta.ok) throw Error(corpo.error);
 ```
 
 O módulo retorna `Response`, serializa corpos JSON e coordena chamadas concorrentes na mesma instância. Use `fetch` direto para login, upload binário e operações que exigem tratamento específico de 401. Coordene abas e sockets no aplicativo. O módulo não substitui o armazenamento seguro.
+
+### Páginas de confirmação e recuperação
+
+Com SMTP e `PUBLIC_URL` configurados, a confirmação de cadastro, o vínculo e o reenvio usam `GET /confirmar-email`; a recuperação usa `GET /redefinir-senha`. A mensagem inclui HTML, alternativa em texto e código manual. Sem `PUBLIC_URL`, o e-mail só oferece o código. Os links carregam e-mail e código no fragmento após `#`, não na consulta HTTP. Não compartilhe esses links. A página remove o fragmento do histórico e só envia o código após ação explícita, para evitar que leitores automáticos consumam o link. Abrir diretamente a página também permite digitação manual. O formulário usa `/v1/verify` ou `/v1/reset`, respeita o segundo fator e permite pedir outro código. Após sucesso, volte ao app para login. O proxy deve encaminhar essas duas páginas à API, além de `/v1/`.
 
 ### Recuperação e 2FA
 
@@ -253,9 +259,15 @@ FCM e webhook são disparados após persistência, sem fila durável nem novas t
 
 ## 9. Operação e testes
 
+### Nginx e diagnóstico
+
+Configure `proxy_set_header X-Real-IP $remote_addr;` no Nginx que recebe a conexão do cliente. Em Docker com porta publicada no loopback, o IP do proxy visto pelo container normalmente é o gateway da rede bridge. Confira com `docker inspect -f '{{range .NetworkSettings.Networks}}{{.Gateway}}{{end}}' "$(docker compose ps -q api)"` na instalação com uma única rede. Configure `TRUSTED_PROXY_IP` com esse IP apenas se o acesso ao backend passar pelo proxy confiável. Reconfira se recriar a rede. Se usar CDN, configure o IP real no Nginx somente para os proxies da CDN. Nunca confie em cabeçalhos de clientes diretos.
+
+`/health` verifica o processo, não depende do Redis. Consulte `docker compose logs --since=30m api` para 429 (limite, observe `Retry-After`), 503 (dependência ou gravação) e falhas SMTP. Compare com o log de erros do Nginx para 502/504 e `docker compose ps` para reinícios. Atualizar a API com apenas uma instância interrompe conexões brevemente. Um 401 após reinício pede renovação da sessão, não significa servidor offline.
+
 ### Redis, Prometheus e Grafana
 
-O Redis adiciona um teto compartilhado de 600 chamadas `/v1/` por IP direto em 60 segundos, além dos limites locais. A janela começa na primeira chamada; se o Redis configurado não responder, a API retorna 503. Use apenas em rede privada: este cliente usa Redis TCP sem TLS/autenticação. A presença WebSocket e as sessões de acesso continuam locais. Este recurso não habilita múltiplos escritores.
+O Redis adiciona um teto compartilhado de 600 chamadas `/v1/` por IP direto em 60 segundos, além dos limites locais. A janela começa na primeira chamada; se o Redis não responder, o gateway usa um contador local independente e tenta o Redis novamente após 10 s. A troca de contador não preserva o saldo da janela. Use apenas em rede privada: este cliente usa Redis TCP sem TLS/autenticação. A presença WebSocket e as sessões de acesso continuam locais. Este recurso não habilita múltiplos escritores.
 
 Defina uma senha forte em `GRAFANA_PASSWORD` **antes da primeira inicialização**. Execute `docker compose --profile monitor --profile backup up -d --build`. Abra `http://localhost:3000`, entre como `admin` e selecione **Tako API**. O Prometheus coleta `api:9091/metrics` a cada 15 s. O listener não tem autenticação: mantenha-o isolado. Acompanhe tráfego, WebSockets, contas, denúncias, mensagens e erros de entrega. O contador de mensagens inclui registros removidos. Os contadores em memória reiniciam com o processo.
 
@@ -285,6 +297,13 @@ Na primeira abertura de um banco antigo, a API converte `tako_state.body` em reg
 ## Referência HTTP completa
 
 `?` indica campo opcional. Corpos JSON, salvo os arquivos. Chaves são parâmetros do caminho. A rota WebSocket exige o token no primeiro frame.
+
+### Páginas da conta
+
+Método e rota | Autorização | Corpo ou consulta | Sucesso | Função
+---|---|---|---|---
+`GET /confirmar-email` | Pública | — | 200 string | Página HTML de confirmação de e-mail
+`GET /redefinir-senha` | Pública | — | 200 string | Página HTML de redefinição de senha
 
 ### Conta e sessão
 

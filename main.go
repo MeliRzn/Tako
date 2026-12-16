@@ -83,6 +83,12 @@ func reply(w http.ResponseWriter, status int, v any) {
 	json.NewEncoder(w).Encode(v)
 }
 func fail(w http.ResponseWriter, status int, msg string) {
+	if status == 429 {
+		w.Header().Set("Retry-After", "60")
+	}
+	if status == 429 || status >= 500 {
+		log.Printf("HTTP %d: %s", status, msg)
+	}
 	reply(w, status, map[string]string{"error": msg})
 }
 func decode(w http.ResponseWriter, r *http.Request, v any) bool {
@@ -133,6 +139,8 @@ func routesWithMail(data *state, save func([]byte) error, send mailer) http.Hand
 	s := &server{limits: map[string]bucket{}, send: send, state: data, save: save, peers: map[*peer]bool{}, sessions: map[string]session{}, changed: map[string]chan struct{}{}, kdf: make(chan struct{}, 4)}
 	m := &router{ServeMux: http.NewServeMux(), registered: map[string]bool{}}
 	m.docs()
+	m.HandleFunc("GET /confirmar-email", accountPage)
+	m.HandleFunc("GET /redefinir-senha", accountPage)
 	s.extraRoutes(m)
 	m.HandleFunc("POST /v1/channels/{id}/meeting", s.meeting)
 	m.metrics = s.metrics

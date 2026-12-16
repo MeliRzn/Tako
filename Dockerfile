@@ -4,6 +4,7 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY *.go call.html client.mjs ./
 COPY docs ./docs
+COPY templates ./templates
 RUN CGO_ENABLED=0 go build -o /tako .
 FROM alpine:3.23
 COPY --from=build /tako /usr/local/bin/tako

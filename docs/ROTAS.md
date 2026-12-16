@@ -2,6 +2,13 @@
 
 Gerada por `python3 tools/contract.py`. `?` indica campo opcional. Corpos JSON, salvo os arquivos. Nomes entre chaves são parâmetros do caminho. Veja os modelos completos em [openapi.json](openapi.json) e os fluxos em [INTEGRACAO.md](INTEGRACAO.md).
 
+## Páginas da conta
+
+Método e rota | Autorização | Corpo ou consulta | Sucesso | Função
+---|---|---|---|---
+`GET /confirmar-email` | Pública | — | 200 string | Página HTML de confirmação de e-mail
+`GET /redefinir-senha` | Pública | — | 200 string | Página HTML de redefinição de senha
+
 ## Conta e sessão
 
 Método e rota | Autorização | Corpo ou consulta | Sucesso | Função

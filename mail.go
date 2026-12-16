@@ -2,7 +2,7 @@ package main
 
 import (
 	"crypto/tls"
-	"fmt"
+
 	"net"
 	"net/mail"
 	"net/smtp"
@@ -25,6 +25,10 @@ func configuredMail() mailer {
 	}
 	user, password := os.Getenv("SMTP_USER"), os.Getenv("SMTP_PASSWORD")
 	return func(to, subject, code string) error {
+		raw, err := emailMessage(os.Getenv("PUBLIC_URL"), from, to, subject, code)
+		if err != nil {
+			return err
+		}
 		conn, err := net.DialTimeout("tcp", addr, 5*time.Second)
 		if err != nil {
 			return err
@@ -54,7 +58,7 @@ func configuredMail() mailer {
 		if err != nil {
 			return err
 		}
-		if _, err = fmt.Fprintf(w, "From: %s\r\nTo: %s\r\nSubject: Tako - %s\r\n\r\nCodigo valido por 20 minutos: %s\r\nNao compartilhe este codigo.\r\n", from, to, subject, code); err != nil {
+		if _, err = w.Write(raw); err != nil {
 			return err
 		}
 		return w.Close()

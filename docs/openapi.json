@@ -288,6 +288,72 @@
     }
   },
   "paths": {
+    "/confirmar-email": {
+      "get": {
+        "tags": [
+          "Páginas da conta"
+        ],
+        "summary": "Página HTML de confirmação de e-mail",
+        "operationId": "getConfirmarEmail",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Página HTML de confirmação de e-mail",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro da API. Consulte a tabela de códigos do guia.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/redefinir-senha": {
+      "get": {
+        "tags": [
+          "Páginas da conta"
+        ],
+        "summary": "Página HTML de redefinição de senha",
+        "operationId": "getRedefinirSenha",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Página HTML de redefinição de senha",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro da API. Consulte a tabela de códigos do guia.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
     "/health": {
       "get": {
         "tags": [

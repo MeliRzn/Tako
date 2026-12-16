@@ -45,6 +45,10 @@ def add(method,path,title,result= B,fields='',status=200,public=False,query='',e
  op['responses']['default']={'description':'Erro da API. Consulte a tabela de códigos do guia.','content':{'application/json':{'schema':ref('Error')}}}
  paths.setdefault(url,{})[method.lower()]=op
  lines.append(f'`{method} {url}` | '+('Pública' if public else 'Bearer')+' | '+(fields or ('query: '+query if query else '—'))+' | '+', '.join(str(c)+' '+(typ(t) if t else 'Upgrade') for c,t in results.items())+' | '+title)
+section('Páginas da conta')
+for path,title in [('/confirmar-email','Página HTML de confirmação de e-mail'),('/redefinir-senha','Página HTML de redefinição de senha')]:
+ add('GET',path,title,S,public=True)
+ paths[path]['get']['responses']['200']['content']={'text/html':{'schema':S}}
 section('Conta e sessão')
 add('GET','/health','Processo ativo, sem testar dependências',obj(status=S),public=True)
 add('POST','guests','Entrar como convidado',A,'name device?',201,True)

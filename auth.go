@@ -53,7 +53,7 @@ func (s *server) access(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.Lock()
-	if !s.limit("ip:"+remote(r.RemoteAddr), 60) {
+	if !s.limit("ip:"+clientIP(r), 60) {
 		s.Unlock()
 		fail(w, 429, "Aguarde um minuto")
 		return
@@ -155,8 +155,9 @@ func (s *server) access(w http.ResponseWriter, r *http.Request) {
 	}
 	if msg.to != "" {
 		go func() {
-			if send(msg.to, msg.subject, msg.code) != nil {
-				log.Print("Falha no envio SMTP; solicite novo código")
+			if err := send(msg.to, msg.subject, msg.code); err != nil {
+				failedDeliveries.Add(1)
+				log.Printf("Falha no envio SMTP (%T); solicite novo código", err)
 			}
 		}()
 	}

@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"log"
 	"net"
 	"net/http"
 	"os"
@@ -87,16 +88,46 @@ func redisAllow(ctx context.Context, addr, ip string) (bool, error) {
 
 var requests, failedDeliveries atomic.Uint64
 
+// Only accept a single value overwritten by our own reverse proxy.
+func clientIP(r *http.Request) string {
+	peer := remote(r.RemoteAddr)
+	trusted := net.ParseIP(os.Getenv("TRUSTED_PROXY_IP"))
+	if trusted != nil && trusted.Equal(net.ParseIP(peer)) && len(r.Header.Values("X-Real-IP")) == 1 {
+		if ip := net.ParseIP(r.Header.Get("X-Real-IP")); ip != nil {
+			return ip.String()
+		}
+	}
+	return peer
+}
 func gateway(next http.Handler) http.Handler {
+	fallback := &server{limits: map[string]bucket{}}
+	var retryAt atomic.Int64
 	addr := os.Getenv("REDIS_ADDR")
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/v1/") {
 			requests.Add(1)
 			if addr != "" {
-				ok, err := redisAllow(r.Context(), addr, remote(r.RemoteAddr))
-				if err != nil {
-					fail(w, 503, "Redis indisponível")
-					return
+				ip := clientIP(r)
+				now := time.Now().Unix()
+				local := now < retryAt.Load()
+				var ok bool
+				if !local {
+					var err error
+					ok, err = redisAllow(r.Context(), addr, ip)
+					if err != nil {
+						if r.Context().Err() != nil {
+							return
+						}
+						local = true
+						if retryAt.Swap(now+10) <= now {
+							log.Print("Redis indisponível; limite local ativo por 10 s")
+						}
+					}
+				}
+				if local {
+					fallback.Lock()
+					ok = fallback.limit(ip, 600)
+					fallback.Unlock()
 				}
 				if !ok {
 					fail(w, 429, "Aguarde um minuto")
