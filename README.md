@@ -5,8 +5,8 @@ TAKO é um aplicativo Android nativo (Kotlin/Jetpack Compose) conectado a APIs i
 ## O que está implementado
 
 - App Android nativo, tema escuro profundo e mascote TAKO.
-- Cadastro com e-mail, nome de usuário e senha; login por e-mail ou nome de usuário.
-- API Go com PostgreSQL: criação de conta, login, `GET /v1/me`, logout, access tokens de 15 minutos e refresh tokens rotativos de 30 dias.
+- Cadastro e login nativos alinhados ao contrato documentado na branch `arena/59dc2469-tako` (`/v1/register`, `/v1/login`, `/v1/refresh`, `/v1/session`, `/v1/me`).
+- Tela Comunidades consulta/cria comunidades por `/v1/communities`; Conversas lista `/v1/channels`, carrega mensagens e envia mensagens usando as rotas documentadas.
 - Senhas armazenadas com bcrypt; refresh tokens armazenados como hash; access tokens assinados com HS256.
 - Sessão do app armazenada cifrada com AES-GCM usando chave não exportável do Android Keystore.
 - A tela Comunidades está limpa e sem os rascunhos/avisos anteriores.
@@ -28,9 +28,9 @@ Edite `.env` e substitua **ambos** os valores de desenvolvimento. Depois:
 docker compose up --build
 ```
 
-A API escuta em `http://localhost:8080`; `GET /healthz` verifica a conexão com o PostgreSQL. O contêiner aplica a migration inicial ao iniciar. Os valores do `.env.example` são somente exemplos locais e não devem ser usados em implantação.
+O serviço `backend/` mantém a API PostgreSQL de autenticação anterior e **não implementa** as rotas `/v1/register`, `/v1/channels` e `/v1/communities` descritas na documentação da branch `arena/59dc2469-tako`. Para executar o app com cadastro/comunidades/conversas integrados, a URL configurada precisa apontar para uma instância daquela API completa. O serviço documentado deve ser executado/deployado separadamente; esta branch ainda não inclui essa API nem uma URL pública hospedada. O `GET /healthz` valida somente a API PostgreSQL atual.
 
-Para conectar o emulador Android, o build de debug usa `http://10.0.2.2:8080/`. Em um aparelho físico, informe o endereço LAN da máquina com `-PTAKO_API_BASE_URL=http://IP_DA_MAQUINA:8080/` e permita o acesso na rede local. **HTTP e tráfego sem TLS são apenas para desenvolvimento.** Release exige `-PTAKO_API_BASE_URL=https://seu-dominio` e uma API atrás de HTTPS. Não configure senhas/chaves no Gradle ou no APK.
+Configure `TAKO_API_BASE_URL` para a origem (sem `/v1`) da API completa descrita na outra branch. O padrão atual `http://10.0.2.2:8080/` é apenas o endereço local do emulador; a API PostgreSQL desta branch não atende todas as rotas que o app consome. Em aparelho físico, use host acessível pelo aparelho. Para release, configure `-PTAKO_API_BASE_URL=https://seu-dominio` e use uma API atrás de HTTPS. Não configure senhas/chaves no Gradle ou no APK.
 
 ## Dados e segurança
 

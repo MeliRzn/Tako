@@ -19,6 +19,7 @@ import kotlinx.coroutines.withContext
     val isLoading: Boolean = true,
     val isSubmitting: Boolean = false,
     val user: AuthUser? = null,
+    val accessToken: String? = null,
     val error: String? = null
 )
 
@@ -36,8 +37,8 @@ class AuthViewModel(
         establish(session.accessToken, session.refreshToken, session.user)
     }
 
-    fun register(email: String, username: String, password: String) = submit {
-        val session = api.register(email.trim(), username.trim(), password)
+    fun register(name: String, handle: String, email: String, password: String) = submit {
+        val session = api.register(name.trim(), handle.trim(), email.trim(), password)
         establish(session.accessToken, session.refreshToken, session.user)
     }
 
@@ -68,7 +69,7 @@ class AuthViewModel(
     private suspend fun establish(accessToken: String, refreshToken: String, user: AuthUser) {
         val saved = withContext(Dispatchers.IO) { sessions.save(accessToken, refreshToken) }
         if (!saved) throw IllegalStateException("Não foi possível salvar a sessão com segurança neste aparelho.")
-        _state.value = AuthUiState(isLoading = false, user = user)
+        _state.value = AuthUiState(isLoading = false, user = user, accessToken = accessToken)
     }
 
     private suspend fun restoreSession() {
@@ -79,6 +80,7 @@ class AuthViewModel(
         }
         try {
             _state.value = AuthUiState(isLoading = true)
+            var activeAccessToken = tokens.accessToken
             val user = try {
                 api.me(tokens.accessToken)
             } catch (expired: AuthApiException) {
@@ -86,9 +88,10 @@ class AuthViewModel(
                 val refreshed = api.refresh(tokens.refreshToken)
                 val saved = withContext(Dispatchers.IO) { sessions.save(refreshed.accessToken, refreshed.refreshToken) }
                 if (!saved) throw IllegalStateException("Não foi possível renovar a sessão neste aparelho.")
+                activeAccessToken = refreshed.accessToken
                 refreshed.user
             }
-            _state.value = AuthUiState(isLoading = false, user = user)
+            _state.value = AuthUiState(isLoading = false, user = user, accessToken = activeAccessToken)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {

@@ -38,10 +38,11 @@ import androidx.compose.ui.unit.dp
 import com.tako.app.R
 
 @Composable
-fun AuthScreen(state: AuthUiState, onSignIn: (String, String) -> Unit, onRegister: (String, String, String) -> Unit) {
+fun AuthScreen(state: AuthUiState, onSignIn: (String, String) -> Unit, onRegister: (String, String, String, String) -> Unit) {
     var registering by rememberSaveable { mutableStateOf(false) }
     var identifier by rememberSaveable { mutableStateOf("") }
     var email by rememberSaveable { mutableStateOf("") }
+    var name by rememberSaveable { mutableStateOf("") }
     var username by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
 
@@ -68,6 +69,15 @@ fun AuthScreen(state: AuthUiState, onSignIn: (String, String) -> Unit, onRegiste
 
         if (registering) {
             OutlinedTextField(
+                value = name,
+                onValueChange = { name = it.take(32) },
+                label = { Text("Nome de exibição") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next)
+            )
+            Spacer(Modifier.height(12.dp))
+            OutlinedTextField(
                 value = email,
                 onValueChange = { email = it.take(254) },
                 label = { Text("E-mail") },
@@ -80,7 +90,7 @@ fun AuthScreen(state: AuthUiState, onSignIn: (String, String) -> Unit, onRegiste
                 value = username,
                 onValueChange = { username = it.take(32) },
                 label = { Text("Nome de usuário") },
-                supportingText = { Text("3–32 caracteres: letras, números e _") },
+                supportingText = { Text("3–24 caracteres: letras, números e _") },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next)
@@ -98,7 +108,7 @@ fun AuthScreen(state: AuthUiState, onSignIn: (String, String) -> Unit, onRegiste
         Spacer(Modifier.height(12.dp))
         OutlinedTextField(
             value = password,
-            onValueChange = { password = it.take(72) },
+            onValueChange = { password = it.take(256) },
             label = { Text("Senha") },
             supportingText = if (registering) ({ Text("Use pelo menos 10 caracteres.") }) else null,
             modifier = Modifier.fillMaxWidth(),
@@ -117,7 +127,7 @@ fun AuthScreen(state: AuthUiState, onSignIn: (String, String) -> Unit, onRegiste
         Spacer(Modifier.height(20.dp))
         Button(
             onClick = {
-                if (registering) onRegister(email, username, password) else onSignIn(identifier, password)
+                if (registering) onRegister(name, username, email, password) else onSignIn(identifier, password)
             },
             enabled = !state.isSubmitting && !state.isLoading,
             modifier = Modifier.fillMaxWidth()

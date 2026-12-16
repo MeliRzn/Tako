@@ -49,25 +49,36 @@ import androidx.lifecycle.ViewModelProvider
 import com.tako.app.data.local.SecureSessionStore
 import com.tako.app.data.remote.AuthApi
 import com.tako.app.data.remote.AuthUser
+import com.tako.app.data.remote.CommunityApi
+import com.tako.app.feature.community.CommunitiesScreen
+import com.tako.app.feature.community.ConversationsScreen
 import com.tako.app.feature.auth.AuthScreen
 import com.tako.app.feature.auth.AuthViewModel
 import com.tako.app.ui.theme.TakoTheme
 
 class MainActivity : ComponentActivity() {
+    private var communityApi: CommunityApi? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val authViewModel = ViewModelProvider(
             this,
             AuthViewModel.Factory(AuthApi(BuildConfig.API_BASE_URL), SecureSessionStore(applicationContext))
         )[AuthViewModel::class.java]
-        setContent { TakoTheme { TakoApp(authViewModel) } }
+        communityApi = CommunityApi(AuthApi(BuildConfig.API_BASE_URL))
+        setContent { TakoTheme { TakoApp(authViewModel, communityApi!!) } }
+    }
+
+    override fun onDestroy() {
+        communityApi?.close()
+        super.onDestroy()
     }
 }
 
 private data class Destination(val title: String, val icon: ImageVector)
 
 @Composable
-private fun TakoApp(authViewModel: AuthViewModel) {
+private fun TakoApp(authViewModel: AuthViewModel, communityApi: CommunityApi) {
     val authState by authViewModel.state.collectAsState()
     when {
         authState.isLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -78,12 +89,12 @@ private fun TakoApp(authViewModel: AuthViewModel) {
             onSignIn = authViewModel::signIn,
             onRegister = authViewModel::register
         )
-        else -> SignedInShell(authState.user!!, authViewModel::logout)
+        else -> SignedInShell(authState.user!!, authState.accessToken!!, communityApi, authViewModel::logout)
     }
 }
 
 @Composable
-private fun SignedInShell(user: AuthUser, onLogout: () -> Unit) {
+private fun SignedInShell(user: AuthUser, accessToken: String, communityApi: CommunityApi, onLogout: () -> Unit) {
     val destinations = listOf(
         Destination("Comunidades", Icons.Filled.Groups),
         Destination("Conversas", Icons.Filled.ChatBubbleOutline),
@@ -137,8 +148,8 @@ private fun SignedInShell(user: AuthUser, onLogout: () -> Unit) {
             }
             Box(Modifier.weight(1f)) {
                 when (selected) {
-                    0 -> CommunitiesHome()
-                    1 -> EmptyFeature("Conversas", "Suas conversas aparecerão aqui.", Icons.Filled.ChatBubbleOutline)
+                    0 -> CommunitiesScreen(communityApi, accessToken)
+                    1 -> ConversationsScreen(communityApi, accessToken)
                     2 -> ProfileHome(user, onLogout)
                     else -> EmptyFeature("Ajustes", "Preferências da sua conta.", Icons.Filled.Settings)
                 }
@@ -175,13 +186,11 @@ private fun CommunitiesHome() {
 @Composable
 private fun ProfileHome(user: AuthUser, onLogout: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(user.username, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Text(user.email, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(
-            if (user.emailVerified) "E-mail verificado" else "E-mail ainda não verificado",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        Text(user.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text("@${user.username}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (user.email.isNotBlank()) {
+            Text(user.email, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         Spacer(Modifier.size(8.dp))
         TextButton(onClick = onLogout) { Text("Sair da conta") }
     }
