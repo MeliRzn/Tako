@@ -330,6 +330,25 @@ Habilite o serviço no projeto Firebase. No Compose, monte `./secrets/firebase.j
 3. O push contém título e texto genéricos e `data.notice` e `data.kind`. Ao abrir, valide a sessão e consulte `/v1/notifications`; não trate a notificação como autorização de acesso.
 4. `DELETE /v1/push` desativa no dispositivo. Logout ou revogação também remove o vínculo. Um registro por dispositivo. Uma resposta de sucesso ao registrar não valida a entrega pelo provedor.
 
+#### Verificação ponta a ponta do push no Android
+
+Na VM existente (Docker Compose com porta local 18765), coloque o arquivo administrativo em `/opt/tako/secrets/firebase.json` por transferência privada e execute `cd /opt/tako && bash tools/enable-fcm.sh` como administrador. O script pressupõe um diretório `secrets` exclusivo do Tako e UID 10001 no container. Ajusta permissões, valida o Compose, compila, preserva uma cópia privada do `.env` e recria apenas a API. Há uma breve interrupção.
+
+O `google-services.json` é do aplicativo. O backend usa **outro arquivo**, o JSON de uma conta de serviço do mesmo projeto com permissão `cloudmessaging.messages.create` e Firebase Cloud Messaging API (HTTP v1) habilitada. Não coloque o arquivo administrativo no APK, repositório ou chat. Ao trocar o arquivo, recrie somente o serviço `api`. A validação local na inicialização verifica a leitura e estrutura da chave, não as permissões remotas. O restante do chat funciona sem FCM.
+
+| Etapa | Resultado esperado |
+|---|---|
+| `GET /v1/push` com Bearer | `{"configured":true,"registered":false}` antes do registro. Não expõe o token. |
+| `PUT /v1/push` com `token` do FCM | `200 true`. Depois `registered` deve ser `true`. |
+| `POST /v1/push/test` sem corpo | `200 {"accepted":true}` se o FCM aceitar a mensagem para o próprio dispositivo. Não aceita destinatário ou texto livre. Até 3 tentativas/minuto por usuário. |
+| Conferir dispositivo | Em primeiro plano, trate `kind=test` em `onMessageReceived`. Em segundo plano, confira a bandeja. `accepted` não confirma exibição nem permissão do Android. |
+
+`409` indica dispositivo sem registro; `410` indica que o FCM retornou `UNREGISTERED`: obtenha um token atual do SDK e repita o PUT. O servidor descarta o registro expirado sem apagar um token novo. `503` indica configuração local inválida ou ausente; `502` pede verificar projeto, rede e permissão da conta no Firebase. Evite registrar os tokens no log.
+
+Crie no Android os canais `tako_messages` (DM, menção e resposta), `tako_social` (amizade e seguidores), `tako_system` (teste e demais) e `tako_calls` (ligação exibida pelo próprio app). Para avisos de mensagem, `data.channel` é o ID do canal e `data.message` é o número da mensagem como string. Não enviamos o texto da conversa. Use o ID do aviso para deduplicar. O teste não cria entrada na central de notificações.
+
+No Android, `incoming_call` é enviado como **dados de alta prioridade**, TTL de 45 segundos, sem `notification` automática. Implemente `FirebaseMessagingService` para confirmar a ligação com `GET /v1/calls/{call}` e exibir imediatamente uma notificação de chamada se ainda estiver tocando. O app precisa tratar `data.kind`, `data.call` e `data.channel`; não use `data.notice` neste evento. O tempo de chegada e o funcionamento com o app encerrado dependem do sistema. O servidor não configura o Firebase App Distribution, o Crashlytics nem a assinatura do APK; esses componentes pertencem ao app/CI.
+
 ### S3 ou MinIO
 
 Crie o bucket privado e habilite leitura, criação e exclusão de objetos para a API. Use um endpoint compatível com endereçamento por caminho e assinatura AWS SigV4, por exemplo `https://s3.us-east-1.amazonaws.com` ou um MinIO da sua rede. Com `S3_ENDPOINT` preenchido, **novos** uploads vão ao bucket; anexos locais anteriores continuam locais. O aplicativo usa as mesmas rotas e nunca recebe credenciais S3. A API faz a leitura autenticada, sem URL pública. Não altere o bucket sem copiar os objetos. O backup do Compose não inclui o bucket; habilite proteção e cópia externas separadas.
@@ -494,6 +513,8 @@ Método e rota | Autorização | Corpo ou consulta | Sucesso | Função
 ---|---|---|---|---
 `POST /v1/channels/{id}/meeting` | Bearer | — | 200 {url, room, token, expires_at} | Obter autorização de entrada LiveKit para o canal
 `POST /v1/communities/{group}/roles` | Bearer | name base color | 201 {id, role} | Dono cria cargo com cor hexadecimal e nível base
+`GET /v1/push` | Bearer | — | 200 {configured, registered} | Configuração local e registro do dispositivo atual
+`POST /v1/push/test` | Bearer | — | 200 {accepted} | Teste exclusivo para o próprio dispositivo; aceite não garante entrega
 `PUT /v1/push` | Bearer | token | 200 boolean | Registrar token FCM neste dispositivo
 `DELETE /v1/push` | Bearer | — | 200 boolean | Remover registro FCM
 `GET /v1/admin/stats` | Bearer | — | 200 mapa de integer | Contadores globais para administradores

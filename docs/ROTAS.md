@@ -113,6 +113,8 @@ Método e rota | Autorização | Corpo ou consulta | Sucesso | Função
 ---|---|---|---|---
 `POST /v1/channels/{id}/meeting` | Bearer | — | 200 {url, room, token, expires_at} | Obter autorização de entrada LiveKit para o canal
 `POST /v1/communities/{group}/roles` | Bearer | name base color | 201 {id, role} | Dono cria cargo com cor hexadecimal e nível base
+`GET /v1/push` | Bearer | — | 200 {configured, registered} | Configuração local e registro do dispositivo atual
+`POST /v1/push/test` | Bearer | — | 200 {accepted} | Teste exclusivo para o próprio dispositivo; aceite não garante entrega
 `PUT /v1/push` | Bearer | token | 200 boolean | Registrar token FCM neste dispositivo
 `DELETE /v1/push` | Bearer | — | 200 boolean | Remover registro FCM
 `GET /v1/admin/stats` | Bearer | — | 200 mapa de integer | Contadores globais para administradores

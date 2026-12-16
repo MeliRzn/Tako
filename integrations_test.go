@@ -76,7 +76,7 @@ func TestServices(t *testing.T) {
 	call("GET", "admin/stats", "", 403)
 	t.Setenv("TAKO_ADMINS", a.User.ID)
 	call("GET", "admin/stats", "", 200)
-	call("PUT", "push", `{"token":"123456789012345678901234"}`, 200)
+	call("PUT", "push", `{"token":"123456789012345678901234"}`, 503)
 	call("DELETE", "push", "", 200)
 	group := parse(call("POST", "communities", `{"name":"Azul"}`, 201))
 	role := parse(call("POST", "communities/"+group.ID+"/roles", `{"name":"Guia","base":"moderator","color":"#ff00aa"}`, 201))
@@ -141,6 +141,7 @@ func TestPushProvider(t *testing.T) {
 	t.Setenv("FCM_CREDENTIALS", path)
 	old := outbound
 	defer func() { outbound = old; firebase.until = time.Time{} }()
+	expired := false
 	sent := false
 	outbound = &http.Client{Transport: localTransport(func(r *http.Request) (*http.Response, error) {
 		body := "{}"
@@ -151,6 +152,9 @@ func TestPushProvider(t *testing.T) {
 			}
 			body = `{"access_token":"local","expires_in":3600}`
 		case "fcm.googleapis.com":
+			if expired {
+				return &http.Response{StatusCode: 404, Body: io.NopCloser(strings.NewReader(`{"error":{"details":[{"errorCode":"UNREGISTERED"}]}}`))}, nil
+			}
 			raw, _ := io.ReadAll(r.Body)
 			sent = r.Header.Get("Authorization") == "Bearer local" && strings.Contains(string(raw), `"notice":"n1"`)
 		default:
@@ -160,5 +164,46 @@ func TestPushProvider(t *testing.T) {
 	})}
 	if err = push("registration", notice{ID: "n1", Kind: "reply"}); err != nil || !sent {
 		t.Fatal("push", err)
+	}
+
+	h := api()
+	token := ""
+	request := func(method, path, raw string, want int) string {
+		t.Helper()
+		r := httptest.NewRequest(method, "/v1/"+path, strings.NewReader(raw))
+		r.Header.Set("Authorization", "Bearer "+token)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != want {
+			t.Fatalf("%s got %d want %d", path, w.Code, want)
+		}
+		return w.Body.String()
+	}
+	request("POST", "push/test", "", 401)
+	var session struct{ Token string }
+	json.Unmarshal([]byte(request("POST", "guests", `{"name":"Lia"}`, 201)), &session)
+	token = session.Token
+	request("POST", "push/test", "", 409)
+	request("PUT", "push", `{"token":"test-registration-12345"}`, 200)
+	if status := request("GET", "push", "", 200); !strings.Contains(status, `"registered":true`) || strings.Contains(status, "test-registration") {
+		t.Fatal("push status")
+	}
+	request("POST", "push/test", "", 200)
+	expired = true
+	request("POST", "push/test", "", 410)
+	if !strings.Contains(request("GET", "push", "", 200), `"registered":false`) {
+		t.Fatal("stale registration")
+	}
+	request("POST", "push/test", "", 429)
+}
+func TestAndroidPushPayloads(t *testing.T) {
+	call := pushPayload("registration", notice{ID: "call1", Kind: "incoming_call", Channel: "dm", At: time.Now()})
+	if call["notification"] != nil || call["data"].(object)["call"] != "call1" || call["android"].(object)["ttl"] != "45s" {
+		t.Fatal(call)
+	}
+	dm := pushPayload("registration", notice{ID: "n", Kind: "dm", Channel: "chat", Message: 42})
+	data := dm["data"].(object)
+	if data["message"] != "42" || data["channel"] != "chat" {
+		t.Fatal(dm)
 	}
 }

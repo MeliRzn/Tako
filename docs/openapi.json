@@ -4564,6 +4564,44 @@
       }
     },
     "/v1/push": {
+      "get": {
+        "tags": [
+          "Integrações e administração"
+        ],
+        "summary": "Configuração local e registro do dispositivo atual",
+        "operationId": "getV1Push",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Configuração local e registro do dispositivo atual",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "configured": {
+                      "type": "boolean"
+                    },
+                    "registered": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro da API. Consulte a tabela de códigos do guia.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
       "put": {
         "tags": [
           "Integrações e administração"
@@ -4626,6 +4664,43 @@
               "application/json": {
                 "schema": {
                   "type": "boolean"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro da API. Consulte a tabela de códigos do guia.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/push/test": {
+      "post": {
+        "tags": [
+          "Integrações e administração"
+        ],
+        "summary": "Teste exclusivo para o próprio dispositivo; aceite não garante entrega",
+        "operationId": "postV1PushTest",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Teste exclusivo para o próprio dispositivo; aceite não garante entrega",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "accepted": {
+                      "type": "boolean"
+                    }
+                  }
                 }
               }
             }

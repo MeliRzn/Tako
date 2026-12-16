@@ -97,6 +97,7 @@ add('POST',c+'files','Enviar bytes crus, até 8 MiB',obj(id=S,file=obj(channel=S
 section('Integrações e administração')
 add('POST',c+'meeting','Obter autorização de entrada LiveKit para o canal',obj(url=S,room=S,token=S,expires_at=D))
 add('POST',g+'roles','Dono cria cargo com cor hexadecimal e nível base',obj(id=S,role=obj(name=S,base=S,color=S)),'name base color',201)
+add('GET','push','Configuração local e registro do dispositivo atual',obj(configured=B,registered=B));add('POST','push/test','Teste exclusivo para o próprio dispositivo; aceite não garante entrega',obj(accepted=B))
 add('PUT','push','Registrar token FCM neste dispositivo',B,'token');add('DELETE','push','Remover registro FCM')
 add('GET','admin/stats','Contadores globais para administradores',mapping(I));add('GET','admin/reports','Denúncias por ID',mapping(ref('Record')));add('DELETE','admin/reports/{report}','Resolver denúncia e registrar ação')
 section('Diretório e gestão')

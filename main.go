@@ -56,7 +56,8 @@ type session struct {
 	Until  time.Time
 }
 type server struct {
-	pending []notice
+	pushConfigured bool
+	pending        []notice
 	sync.Mutex
 	limits map[string]bucket
 	send   mailer
@@ -155,6 +156,7 @@ func routesWithMail(data *state, save func([]byte) error, send mailer) http.Hand
 	m.HandleFunc("GET /confirmar-email", accountPage)
 	m.HandleFunc("GET /redefinir-senha", accountPage)
 	s.extraRoutes(m)
+	s.pushRoutes(m)
 	s.followRoutes(m)
 	badgeRoutes(m)
 	s.callsRoutes(m)
