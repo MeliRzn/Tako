@@ -1,7 +1,11 @@
 package com.tako.app
 
 import android.os.Bundle
+import android.os.Build
+import android.Manifest
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -52,6 +56,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -114,6 +120,15 @@ private fun TakoApp(authViewModel: AuthViewModel, communityApi: CommunityApi) {
 
 @Composable
 private fun SignedInShell(user: AuthUser, accessToken: String, communityApi: CommunityApi, onLogout: () -> Unit) {
+    val context = LocalContext.current
+    var showNotificationPrompt by remember { mutableStateOf(false) }
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED &&
+            !context.getSharedPreferences("tako_preferences", android.content.Context.MODE_PRIVATE).getBoolean("notification_prompted", false)
+        ) showNotificationPrompt = true
+    }
     val destinations = listOf(
         Destination("Comunidades", Icons.Filled.Groups),
         Destination("Conversas", Icons.Filled.ChatBubbleOutline),
@@ -123,6 +138,29 @@ private fun SignedInShell(user: AuthUser, accessToken: String, communityApi: Com
     var selected by rememberSaveable { mutableIntStateOf(0) }
     var pendingChannelId by rememberSaveable { mutableStateOf<String?>(null) }
 
+    if (showNotificationPrompt) {
+        AlertDialog(
+            onDismissRequest = {
+                context.getSharedPreferences("tako_preferences", android.content.Context.MODE_PRIVATE).edit().putBoolean("notification_prompted", true).apply()
+                showNotificationPrompt = false
+            },
+            title = { Text("Ativar notificações?") },
+            text = { Text("O TAKO pode avisar sobre mensagens e chamadas. O conteúdo permanece protegido e é sincronizado pela API TAKO.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    context.getSharedPreferences("tako_preferences", android.content.Context.MODE_PRIVATE).edit().putBoolean("notification_prompted", true).apply()
+                    showNotificationPrompt = false
+                    notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }) { Text("Continuar") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    context.getSharedPreferences("tako_preferences", android.content.Context.MODE_PRIVATE).edit().putBoolean("notification_prompted", true).apply()
+                    showNotificationPrompt = false
+                }) { Text("Agora não") }
+            }
+        )
+    }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
