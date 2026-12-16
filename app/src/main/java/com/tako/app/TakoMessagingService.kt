@@ -3,7 +3,6 @@ package com.tako.app
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
-import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -23,43 +22,64 @@ class TakoMessagingService : FirebaseMessagingService() {
 
     override fun onNewToken(token: String) {
         super.onNewToken(token)
-        scope.launch { runCatching { PushRegistration.refreshIfSignedIn(applicationContext) } }
+        scope.launch { runCatching { PushRegistration.refreshIfSignedIn(applicationContext, token) } }
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
         super.onMessageReceived(message)
-        // The backend's notification inbox is authoritative. Push payloads contain only opaque routing IDs.
-        val kind = message.data["kind"].orEmpty()
-        val callId = message.data["call"].orEmpty()
-        val noticeId = message.data["notice"].orEmpty()
-        val channelId = message.data["channel"].orEmpty()
-        val title = "TAKO"
-        val body = if (kind == "incoming_call") "Ligação recebida" else "Você tem uma nova notificação"
-        val uri = Uri.Builder().scheme("tako").authority("sync").apply {
+        // Notification body stays generic; authenticated Tako API remains the source of truth.
+        val data = message.data
+        val kind = data["kind"].orEmpty()
+        val call = kind == "incoming_call"
+        val noticeId = data["notice"].orEmpty()
+        val callId = data["call"].orEmpty()
+        val channelId = data["channel"].orEmpty()
+        val notificationChannel = when {
+            call -> CHANNEL_CALLS
+            kind in setOf("friend", "follow", "follow_request", "friend_request", "social") -> CHANNEL_SOCIAL
+            kind in setOf("dm", "reply", "mention", "message") -> CHANNEL_MESSAGES
+            else -> CHANNEL_SYSTEM
+        }
+        val deepLink = Uri.Builder().scheme("tako").authority("sync").apply {
             if (callId.isNotBlank()) appendQueryParameter("call", callId)
             if (noticeId.isNotBlank()) appendQueryParameter("notice", noticeId)
             if (channelId.isNotBlank()) appendQueryParameter("channel", channelId)
         }.build()
-        val intent = Intent(this, MainActivity::class.java).setAction(Intent.ACTION_VIEW).setData(uri)
+        val intent = Intent(this, MainActivity::class.java).setAction(Intent.ACTION_VIEW).setData(deepLink)
         val pending = PendingIntent.getActivity(this, ids.incrementAndGet(), intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val notification = NotificationCompat.Builder(this, CHANNEL)
+        val notification = NotificationCompat.Builder(this, notificationChannel)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(title).setContentText(body)
-            .setCategory(if (kind == "incoming_call") NotificationCompat.CATEGORY_CALL else NotificationCompat.CATEGORY_MESSAGE)
-            .setAutoCancel(true).setContentIntent(pending).setPriority(NotificationCompat.PRIORITY_DEFAULT).build()
-        if (Build.VERSION.SDK_INT >= 26) {
-            getSystemService(NotificationManager::class.java).createNotificationChannel(
-                NotificationChannel(CHANNEL, "Mensagens e atividades", NotificationManager.IMPORTANCE_DEFAULT)
-            )
-        }
+            .setContentTitle("TAKO")
+            .setContentText(if (call) "Ligação recebida" else "Você tem uma nova notificação")
+            .setCategory(if (call) NotificationCompat.CATEGORY_CALL else NotificationCompat.CATEGORY_MESSAGE)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setAutoCancel(true)
+            .setContentIntent(pending)
+            .setPriority(if (call) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT)
+            .build()
+        ensureNotificationChannels()
         if (NotificationManagerCompat.from(this).areNotificationsEnabled()) {
             NotificationManagerCompat.from(this).notify(ids.incrementAndGet(), notification)
         }
     }
 
+    private fun ensureNotificationChannels() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = getSystemService(NotificationManager::class.java)
+        listOf(
+            NotificationChannel(CHANNEL_MESSAGES, "Mensagens", NotificationManager.IMPORTANCE_DEFAULT),
+            NotificationChannel(CHANNEL_SOCIAL, "Social", NotificationManager.IMPORTANCE_DEFAULT),
+            NotificationChannel(CHANNEL_CALLS, "Chamadas", NotificationManager.IMPORTANCE_HIGH),
+            NotificationChannel(CHANNEL_SYSTEM, "Sistema", NotificationManager.IMPORTANCE_DEFAULT)
+        ).forEach(manager::createNotificationChannel)
+    }
+
     companion object {
-        private const val CHANNEL = "tako_activity"
+        private const val CHANNEL_MESSAGES = "tako_messages"
+        private const val CHANNEL_SOCIAL = "tako_social"
+        private const val CHANNEL_CALLS = "tako_calls"
+        private const val CHANNEL_SYSTEM = "tako_system"
         private val ids = AtomicInteger(1000)
     }
 }

@@ -26,7 +26,7 @@ jobs:
       - name: Set up Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.9"
+          gradle-version: "8.11.1"
 
       # GitHub's ubuntu-latest image already provisions Android SDK at ANDROID_HOME.
       # Avoid downloading command-line tools from Google's repository during the job.
@@ -103,6 +103,23 @@ jobs:
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 90
+
+      - name: Distribute release through Firebase App Distribution
+        if: ${{ steps.signed-release.outputs.built == 'true' }}
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          FIREBASE_TESTER_GROUPS: ${{ vars.FIREBASE_TESTER_GROUPS }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$FIREBASE_SERVICE_ACCOUNT_JSON" ]]; then
+            echo 'Firebase App Distribution skipped: configure FIREBASE_SERVICE_ACCOUNT_JSON.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          credentials="$RUNNER_TEMP/firebase-service-account.json"
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT_JSON" > "$credentials"
+          chmod 600 "$credentials"
+          FIREBASE_SERVICE_CREDENTIALS="$credentials" gradle --no-daemon appDistributionUploadRelease
 
   backend-test:
     name: Test Go API and PostgreSQL auth

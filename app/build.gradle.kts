@@ -2,18 +2,11 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
-    id("com.google.gms.google-services") apply false
-    id("com.google.firebase.crashlytics") apply false
-    id("com.google.firebase.firebase-perf") apply false
+    id("com.google.gms.google-services")
+    id("com.google.firebase.crashlytics")
+    id("com.google.firebase.firebase-perf")
+    id("com.google.firebase.appdistribution")
 }
-
-// Google Services requires the Console-generated file. Keep local/CI builds functional until configured.
-if (file("google-services.json").exists()) {
-    apply(plugin = "com.google.gms.google-services")
-    apply(plugin = "com.google.firebase.crashlytics")
-    apply(plugin = "com.google.firebase.firebase-perf")
-}
-
 
 val defaultApiBaseUrl = "https://tako.lagoshost.com.br/"
 val debugApiBaseUrl = project.providers.gradleProperty("TAKO_API_BASE_URL").orElse(defaultApiBaseUrl).get()
@@ -63,6 +56,11 @@ android {
         getByName("release") {
             buildConfigField("String", "API_BASE_URL", "\"$releaseApiBaseUrl\"")
             if (hasReleaseSigning) signingConfig = signingConfigs.getByName("stableRelease")
+            firebaseAppDistribution {
+                artifactType = "APK"
+                groups = System.getenv("FIREBASE_TESTER_GROUPS") ?: ""
+                System.getenv("FIREBASE_SERVICE_CREDENTIALS")?.let { serviceCredentialsFile = it }
+            }
         }
     }
 

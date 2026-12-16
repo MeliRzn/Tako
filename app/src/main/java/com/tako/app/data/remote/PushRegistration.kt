@@ -8,16 +8,20 @@ import kotlinx.coroutines.tasks.await
 /** Registers the current FCM installation token against the Tako session; never sends user data to FCM. */
 object PushRegistration {
     suspend fun refresh(context: Context, accessToken: String) {
-        val token = FirebaseMessaging.getInstance().token.await()
-        AuthApi(com.tako.app.BuildConfig.API_BASE_URL).use { it.registerPush(accessToken, token) }
+        register(context, accessToken, FirebaseMessaging.getInstance().token.await())
+    }
+
+    suspend fun register(context: Context, accessToken: String, fcmToken: String) {
+        AuthApi(com.tako.app.BuildConfig.API_BASE_URL).use { it.registerPush(accessToken, fcmToken) }
     }
 
     suspend fun unregister(context: Context, accessToken: String) {
         AuthApi(com.tako.app.BuildConfig.API_BASE_URL).use { it.unregisterPush(accessToken) }
     }
 
-    suspend fun refreshIfSignedIn(context: Context) {
+    suspend fun refreshIfSignedIn(context: Context, updatedToken: String? = null) {
         val tokens = SecureSessionStore(context).read() ?: return
-        refresh(context, tokens.accessToken)
+        if (updatedToken == null) refresh(context, tokens.accessToken)
+        else register(context, tokens.accessToken, updatedToken)
     }
 }
