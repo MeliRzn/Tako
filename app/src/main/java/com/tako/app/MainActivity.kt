@@ -4,14 +4,21 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -23,6 +30,11 @@ import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.PersonOutline
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -30,11 +42,15 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -45,6 +61,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import androidx.lifecycle.ViewModelProvider
 import com.tako.app.data.local.SecureSessionStore
 import com.tako.app.data.remote.AuthApi
@@ -104,6 +121,7 @@ private fun SignedInShell(user: AuthUser, accessToken: String, communityApi: Com
         Destination("Ajustes", Icons.Filled.Settings)
     )
     var selected by rememberSaveable { mutableIntStateOf(0) }
+    var pendingChannelId by rememberSaveable { mutableStateOf<String?>(null) }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -150,9 +168,12 @@ private fun SignedInShell(user: AuthUser, accessToken: String, communityApi: Com
             }
             Box(Modifier.weight(1f)) {
                 when (selected) {
-                    0 -> CommunitiesScreen(communityApi, accessToken)
-                    1 -> ConversationsScreen(communityApi, accessToken)
-                    2 -> ProfileHome(user, onLogout)
+                    0 -> CommunitiesScreen(communityApi, accessToken) { channelId ->
+                        pendingChannelId = channelId
+                        selected = 1
+                    }
+                    1 -> ConversationsScreen(communityApi, accessToken, pendingChannelId)
+                    2 -> ProfileHome(user, onLogout, communityApi, accessToken)
                     else -> EmptyFeature("Ajustes", "Preferências da sua conta.", Icons.Filled.Settings)
                 }
             }
@@ -186,15 +207,110 @@ private fun CommunitiesHome() {
 }
 
 @Composable
-private fun ProfileHome(user: AuthUser, onLogout: () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(user.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Text("@${user.username}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (user.email.isNotBlank()) {
-            Text(user.email, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun ProfileHome(user: AuthUser, onLogout: () -> Unit, api: CommunityApi, token: String) {
+    val scope = rememberCoroutineScope()
+    var displayName by remember(user.name) { mutableStateOf(user.name) }
+    var bio by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("") }
+    var showEdit by remember { mutableStateOf(false) }
+    var tab by remember { mutableIntStateOf(0) }
+    var notice by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(token) {
+        runCatching { api.getJson("/v1/me", token) as? org.json.JSONObject }
+            .onSuccess { profile ->
+                profile?.let {
+                    displayName = it.optString("name", user.name)
+                    bio = it.optString("bio")
+                    status = it.optString("status")
+                }
+            }
+            .onFailure { notice = it.message }
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).background(Color.Black)) {
+        Box(Modifier.fillMaxWidth().height(150.dp).background(Brush.verticalGradient(listOf(Color(0xFF20264C), Color(0xFF101117))))) {
+            Text("TAKO PROFILE", Modifier.align(Alignment.TopEnd).padding(16.dp), color = Color(0xFFB6B9D7), style = MaterialTheme.typography.labelSmall, letterSpacing = 2.sp)
+            Box(
+                Modifier.align(Alignment.BottomStart).padding(start = 22.dp, bottom = 0.dp)
+                    .size(104.dp).border(6.dp, Color.Black, CircleShape).clip(CircleShape).background(Color(0xFF625BEB)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(displayName.firstOrNull()?.uppercase() ?: "T", color = Color.White, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+            }
+            Box(Modifier.align(Alignment.BottomStart).padding(start = 98.dp, bottom = 6.dp).size(23.dp).border(4.dp, Color.Black, CircleShape).clip(CircleShape).background(Color(0xFF43B581)))
         }
-        Spacer(Modifier.size(8.dp))
-        TextButton(onClick = onLogout) { Text("Sair da conta") }
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+            Spacer(Modifier.height(12.dp))
+            Text(displayName, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = Color.White)
+            Text("${user.username} · TAKO", style = MaterialTheme.typography.bodyMedium, color = Color(0xFFB7B7C0))
+            if (user.email.isNotBlank()) Text(user.email, style = MaterialTheme.typography.bodySmall, color = Color(0xFF888894))
+            Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("🎮", "🌙", "💬", "🟣").forEach { mark ->
+                    Box(Modifier.clip(RoundedCornerShape(12.dp)).background(Color(0xFF17171C)).padding(horizontal = 12.dp, vertical = 7.dp)) { Text(mark) }
+                }
+            }
+            Button(onClick = { showEdit = true }, Modifier.fillMaxWidth().padding(top = 16.dp), shape = RoundedCornerShape(14.dp)) {
+                Text("✎  Editar perfil", fontWeight = FontWeight.Bold)
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 16.dp).border(width = 0.dp, color = Color.Transparent), horizontalArrangement = Arrangement.SpaceEvenly) {
+                listOf("Principal", "Atividade", "Sobre").forEachIndexed { index, title ->
+                    Column(Modifier.weight(1f).clickable { tab = index }.padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(title, color = if (tab == index) Color(0xFF9B94FF) else Color(0xFF94949E), fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(9.dp))
+                        Box(Modifier.fillMaxWidth().height(2.dp).background(if (tab == index) Color(0xFF716BFF) else Color.Transparent))
+                    }
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF111114))) {
+                Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Groups, null, tint = Color(0xFFB5B2FF), modifier = Modifier.size(26.dp))
+                    Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                        Text(if (tab == 0) "Seu espaço no TAKO" else if (tab == 1) "Atividade recente" else "Sobre mim", color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Text(if (tab == 0) "Encontre seus servidores e conversas." else if (tab == 1) "Suas conversas aparecem conforme você participa." else "Perfil pessoal e preferências da conta." , color = Color(0xFF9A9AA4), style = MaterialTheme.typography.bodySmall)
+                    }
+                    Text("›", color = Color(0xFFB0B0BA), style = MaterialTheme.typography.headlineSmall)
+                }
+            }
+            Spacer(Modifier.height(18.dp))
+            Text("Bio", color = Color(0xFFB9B9C2), style = MaterialTheme.typography.labelLarge)
+            Text(bio.ifBlank { "Adicione uma bio para contar um pouco sobre você." }, Modifier.padding(top = 6.dp), color = if (bio.isBlank()) Color(0xFF777780) else Color.White)
+            if (status.isNotBlank()) {
+                Text("Status", Modifier.padding(top = 18.dp), color = Color(0xFFB9B9C2), style = MaterialTheme.typography.labelLarge)
+                Text(status, Modifier.padding(top = 5.dp), color = Color.White)
+            }
+            Card(Modifier.fillMaxWidth().padding(top = 22.dp), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF111114))) {
+                Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Amigos", Modifier.weight(1f), color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Text("TAKO", color = Color(0xFF9C97FF), fontWeight = FontWeight.Bold)
+                }
+            }
+            notice?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 10.dp)) }
+            TextButton(onClick = onLogout, Modifier.padding(top = 10.dp, bottom = 18.dp)) { Text("Sair da conta", color = Color(0xFFFF8D9B)) }
+        }
+    }
+    if (showEdit) {
+        AlertDialog(
+            onDismissRequest = { showEdit = false },
+            title = { Text("Editar perfil") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(displayName, { displayName = it.take(32) }, label = { Text("Nome") }, singleLine = true)
+                    OutlinedTextField(bio, { bio = it.take(500) }, label = { Text("Bio") })
+                    OutlinedTextField(status, { status = it.take(120) }, label = { Text("Status") }, singleLine = true)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showEdit = false
+                    scope.launch {
+                        runCatching { api.updateProfile(token, displayName, bio, status) }
+                            .onSuccess { notice = "Perfil atualizado." }
+                            .onFailure { notice = it.message ?: "Não foi possível atualizar o perfil." }
+                    }
+                }) { Text("Salvar") }
+            },
+            dismissButton = { TextButton(onClick = { showEdit = false }) { Text("Cancelar") } }
+        )
     }
 }
 
