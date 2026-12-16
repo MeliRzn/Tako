@@ -179,7 +179,8 @@ func (s *server) accountOp(op, h string, c credential, u guest, in authInput, r 
 		if !valid(in.Name, 32) {
 			return 400, "Nome inválido"
 		}
-		u = guest{ID: rand.Text(), Name: in.Name}
+		created := now.UTC()
+		u = guest{ID: rand.Text(), Name: in.Name, CreatedAt: &created}
 		if op == "register" {
 			if !handleRE.MatchString(h) {
 				return 400, "Handle inválido"

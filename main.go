@@ -22,13 +22,17 @@ var demo []byte
 var clientJS []byte
 
 type guest struct {
-	Banner string `json:"banner,omitempty"`
-	Status string `json:"status,omitempty"`
-	ID     string `json:"id"`
-	Name   string `json:"name"`
-	Handle string `json:"handle,omitempty"`
-	Bio    string `json:"bio,omitempty"`
-	Avatar string `json:"avatar,omitempty"`
+	CreatedAt *time.Time `json:"created_at,omitempty"`
+	Pronouns  string     `json:"pronouns,omitempty"`
+	Accent    string     `json:"accent,omitempty"`
+	Website   string     `json:"website,omitempty"`
+	Banner    string     `json:"banner,omitempty"`
+	Status    string     `json:"status,omitempty"`
+	ID        string     `json:"id"`
+	Name      string     `json:"name"`
+	Handle    string     `json:"handle,omitempty"`
+	Bio       string     `json:"bio,omitempty"`
+	Avatar    string     `json:"avatar,omitempty"`
 }
 type credential struct {
 	ID, Salt                      string
@@ -139,6 +143,7 @@ func routesWithMail(data *state, save func([]byte) error, send mailer) http.Hand
 	s := &server{limits: map[string]bucket{}, send: send, state: data, save: save, peers: map[*peer]bool{}, sessions: map[string]session{}, changed: map[string]chan struct{}{}, kdf: make(chan struct{}, 4)}
 	m := &router{ServeMux: http.NewServeMux(), registered: map[string]bool{}}
 	m.docs()
+	s.profileRoutes(m)
 	m.HandleFunc("GET /confirmar-email", accountPage)
 	m.HandleFunc("GET /redefinir-senha", accountPage)
 	s.extraRoutes(m)
@@ -161,7 +166,7 @@ func routesWithMail(data *state, save func([]byte) error, send mailer) http.Hand
 	}
 	m.HandleFunc("GET /v1/channels/{id}/live", s.live)
 	m.HandleFunc("GET /v1/channels/{id}/messages", s.read)
-	for _, path := range []string{"GET me", "PATCH me", "GET users/{user}", "GET friends", "POST friends/{user}", "DELETE friends/{user}", "POST dm/{user}", "GET communities", "POST communities", "POST communities/{group}/invites", "POST join/{code}", "PUT communities/{group}/roles/{user}", "GET channels", "POST channels", "POST channels/{id}/messages", "POST channels/{id}/messages/{number}/reactions"} {
+	for _, path := range []string{"GET me", "GET users/{user}", "GET friends", "POST friends/{user}", "DELETE friends/{user}", "POST dm/{user}", "GET communities", "POST communities", "POST communities/{group}/invites", "POST join/{code}", "PUT communities/{group}/roles/{user}", "GET channels", "POST channels", "POST channels/{id}/messages", "POST channels/{id}/messages/{number}/reactions"} {
 		method, p, _ := strings.Cut(path, " ")
 		m.HandleFunc(method+" /v1/"+p, s.handle)
 	}

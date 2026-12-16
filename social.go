@@ -172,17 +172,6 @@ func (s *server) apply(r *http.Request, u guest, in input) (int, any) {
 		return 200, u
 	case "GET /v1/users/{user}":
 		return 200, target
-	case "PATCH /v1/me":
-		if !valid(name, 32) || len(in.Bio) > 500 || len(in.Avatar) > 256 || len(in.Status) > 120 || len(in.Banner) > 256 {
-			return 400, "Perfil inválido"
-		}
-		u.Name = name
-		u.Status = in.Status
-		u.Banner = in.Banner
-		u.Bio = in.Bio
-		u.Avatar = in.Avatar
-		s.Profiles[id] = u
-		return 200, u
 	case "GET /v1/friends":
 		list := map[string][]guest{"friends": {}, "incoming": {}, "outgoing": {}}
 		for k, v := range s.Profiles {

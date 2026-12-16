@@ -8,7 +8,7 @@ def arr(t):return {'type':'array','items':t}
 def mapping(t):return {'type':'object','additionalProperties':t}
 def ref(k):return {'$ref':'#/components/schemas/'+k}
 U=ref('User');M=ref('Message');C=ref('Channel');G=ref('Community');A=ref('Session');R=arr(ref('Record'));OK=obj(ok=B);AC=obj(accepted=B)
-schemas=dict(User=obj(id=S,name=S,handle=S,bio=S,avatar=S,banner=S,status=S),Session=obj(user=U,token=S,refresh_token=S,device_id=S,expires_at=D),Community=obj(id=S,name=S,roles=mapping(S)),Channel=obj(id=S,name=S,mood=S,category=S,minimum=S,community=S,participants=arr(S)),Message=obj(id=I,text=S,author=U,sent_at=D,edited_at=D,deleted=B,pinned=B,reply_to=I,attachment=S,sticker=S,reactions=mapping(arr(S)),poll=obj(options=arr(S),votes=mapping(I),closed=B)),Record=obj(actor=S,community=S,target=S,action=S,at=D),Notice=obj(id=S,recipient=S,kind=S,**{'from':S},channel=S,message=I,at=D),Error=obj(error=S))
+schemas=dict(User=obj(id=S,name=S,handle=S,created_at=D,website=S,accent=S,pronouns=S,bio=S,avatar=S,banner=S,status=S),Session=obj(user=U,token=S,refresh_token=S,device_id=S,expires_at=D),Community=obj(id=S,name=S,roles=mapping(S)),Channel=obj(id=S,name=S,mood=S,category=S,minimum=S,community=S,participants=arr(S)),Message=obj(id=I,text=S,author=U,sent_at=D,edited_at=D,deleted=B,pinned=B,reply_to=I,attachment=S,sticker=S,reactions=mapping(arr(S)),poll=obj(options=arr(S),votes=mapping(I),closed=B)),Record=obj(actor=S,community=S,target=S,action=S,at=D),Notice=obj(id=S,recipient=S,kind=S,**{'from':S},channel=S,message=I,at=D),Error=obj(error=S))
 for k,fields in dict(User='id name',Session='token refresh_token expires_at user device_id',Message='id text author sent_at',Channel='id name mood',Community='id name roles',Error='error').items():schemas[k]['required']=fields.split()
 schemas['Community']['properties']['custom']=mapping(obj(name=S,base=S,color=S))
 paths={};doc={'openapi':'3.0.3','info':{'title':'Tako API','version':'1.0.0','description':'API HTTP v1. Consulte INTEGRACAO.md para WebSocket, autenticação e sincronização.'},'servers':[{'url':'/'}],'security':[{'bearer':[]}],'components':{'schemas':schemas,'securitySchemes':{'bearer':{'type':'http','scheme':'bearer'}}},'paths':paths}
@@ -66,7 +66,16 @@ add('POST','2fa/disable','Desativar e encerrar sessões',OK,'password otp')
 add('GET','devices','Dispositivos renováveis',arr(obj(id=S,device=S,current=B,expires_at=D)))
 add('DELETE','devices/{device}','Revogar dispositivo',OK);add('DELETE','session','Sair e invalidar renovação',OK)
 section('Pessoas e conversas privadas')
-add('GET','me','Meu perfil',U);add('PATCH','me','Substituir campos; omitidos são apagados',U,'name bio? avatar? banner? status?');add('GET','users/{user}','Consultar perfil pelo ID',U)
+add('GET','me','Meu perfil',U);add('PATCH','me','Editar só os campos enviados; handle ou username, nunca ambos',U,'name? handle? username? bio? status? pronouns? accent? website? avatar? banner?');add('GET','users/{user}','Consultar perfil pelo ID',U)
+patch=paths['/v1/me']['patch']['requestBody']['content']['application/json']['schema']
+patch.update(minProperties=1,additionalProperties=False)
+patch['not']={'required':['handle','username']}
+for field,limit in [('name',32),('bio',500),('status',120),('pronouns',40)]:patch['properties'][field]=dict(S,maxLength=limit)
+for kind,limit in [('avatar',4),('banner',8)]:
+ add('PUT','me/'+kind,f'Enviar {kind} como JPEG ou PNG, até {limit} MiB',U,'binary')
+ paths['/v1/me/'+kind]['put']['requestBody']['content']={t:{'schema':F} for t in ['image/png','image/jpeg','application/octet-stream']}
+ add('DELETE','me/'+kind,'Remover '+kind,U)
+ add('GET','users/{user}/'+kind,'Baixar '+kind+' do perfil com Bearer',F,query='v')
 add('GET','friends','Amigos e pedidos',obj(friends=arr(U),incoming=arr(U),outgoing=arr(U)));add('POST','friends/{user}','Pedir ou aceitar amizade',obj(friends=B));add('DELETE','friends/{user}','Remover amizade ou cancelar pedido')
 add('GET','blocks','IDs bloqueados',arr(S));add('PUT','blocks/{user}','Bloquear');add('DELETE','blocks/{user}','Desbloquear')
 add('POST','dm/{user}','Abrir ou criar DM com amigo',C,status=201,extra={200:C});add('POST','groups','Criar conversa com 2 a 9 amigos além do autor',C,'name participants',201)

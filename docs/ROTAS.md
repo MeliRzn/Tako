@@ -36,8 +36,14 @@ Método e rota | Autorização | Corpo ou consulta | Sucesso | Função
 Método e rota | Autorização | Corpo ou consulta | Sucesso | Função
 ---|---|---|---|---
 `GET /v1/me` | Bearer | — | 200 User | Meu perfil
-`PATCH /v1/me` | Bearer | name bio? avatar? banner? status? | 200 User | Substituir campos; omitidos são apagados
+`PATCH /v1/me` | Bearer | name? handle? username? bio? status? pronouns? accent? website? avatar? banner? | 200 User | Editar só os campos enviados; handle ou username, nunca ambos
 `GET /v1/users/{user}` | Bearer | — | 200 User | Consultar perfil pelo ID
+`PUT /v1/me/avatar` | Bearer | binary | 200 User | Enviar avatar como JPEG ou PNG, até 4 MiB
+`DELETE /v1/me/avatar` | Bearer | — | 200 User | Remover avatar
+`GET /v1/users/{user}/avatar` | Bearer | query: v | 200 binário | Baixar avatar do perfil com Bearer
+`PUT /v1/me/banner` | Bearer | binary | 200 User | Enviar banner como JPEG ou PNG, até 8 MiB
+`DELETE /v1/me/banner` | Bearer | — | 200 User | Remover banner
+`GET /v1/users/{user}/banner` | Bearer | query: v | 200 binário | Baixar banner do perfil com Bearer
 `GET /v1/friends` | Bearer | — | 200 {friends, incoming, outgoing} | Amigos e pedidos
 `POST /v1/friends/{user}` | Bearer | — | 200 {friends} | Pedir ou aceitar amizade
 `DELETE /v1/friends/{user}` | Bearer | — | 200 boolean | Remover amizade ou cancelar pedido

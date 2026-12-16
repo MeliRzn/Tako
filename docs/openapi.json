@@ -29,6 +29,19 @@
           "handle": {
             "type": "string"
           },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "website": {
+            "type": "string"
+          },
+          "accent": {
+            "type": "string"
+          },
+          "pronouns": {
+            "type": "string"
+          },
           "bio": {
             "type": "string"
           },
@@ -1363,12 +1376,12 @@
         "tags": [
           "Pessoas e conversas privadas"
         ],
-        "summary": "Substituir campos; omitidos são apagados",
+        "summary": "Editar só os campos enviados; handle ou username, nunca ambos",
         "operationId": "patchV1Me",
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Substituir campos; omitidos são apagados",
+            "description": "Editar só os campos enviados; handle ou username, nunca ambos",
             "content": {
               "application/json": {
                 "schema": {
@@ -1396,9 +1409,31 @@
                 "type": "object",
                 "properties": {
                   "name": {
+                    "type": "string",
+                    "maxLength": 32
+                  },
+                  "handle": {
+                    "type": "string"
+                  },
+                  "username": {
                     "type": "string"
                   },
                   "bio": {
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  "status": {
+                    "type": "string",
+                    "maxLength": 120
+                  },
+                  "pronouns": {
+                    "type": "string",
+                    "maxLength": 40
+                  },
+                  "accent": {
+                    "type": "string"
+                  },
+                  "website": {
                     "type": "string"
                   },
                   "avatar": {
@@ -1406,14 +1441,16 @@
                   },
                   "banner": {
                     "type": "string"
-                  },
-                  "status": {
-                    "type": "string"
                   }
                 },
-                "required": [
-                  "name"
-                ]
+                "minProperties": 1,
+                "additionalProperties": false,
+                "not": {
+                  "required": [
+                    "handle",
+                    "username"
+                  ]
+                }
               }
             }
           }
@@ -1444,6 +1481,274 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro da API. Consulte a tabela de códigos do guia.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/avatar": {
+      "put": {
+        "tags": [
+          "Pessoas e conversas privadas"
+        ],
+        "summary": "Enviar avatar como JPEG ou PNG, até 4 MiB",
+        "operationId": "putV1MeAvatar",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Enviar avatar como JPEG ou PNG, até 4 MiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro da API. Consulte a tabela de códigos do guia.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "image/png": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/jpeg": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Pessoas e conversas privadas"
+        ],
+        "summary": "Remover avatar",
+        "operationId": "deleteV1MeAvatar",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Remover avatar",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro da API. Consulte a tabela de códigos do guia.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/users/{user}/avatar": {
+      "get": {
+        "tags": [
+          "Pessoas e conversas privadas"
+        ],
+        "summary": "Baixar avatar do perfil com Bearer",
+        "operationId": "getV1UsersUserAvatar",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "v",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Baixar avatar do perfil com Bearer",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro da API. Consulte a tabela de códigos do guia.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/banner": {
+      "put": {
+        "tags": [
+          "Pessoas e conversas privadas"
+        ],
+        "summary": "Enviar banner como JPEG ou PNG, até 8 MiB",
+        "operationId": "putV1MeBanner",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Enviar banner como JPEG ou PNG, até 8 MiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro da API. Consulte a tabela de códigos do guia.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "image/png": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/jpeg": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Pessoas e conversas privadas"
+        ],
+        "summary": "Remover banner",
+        "operationId": "deleteV1MeBanner",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Remover banner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro da API. Consulte a tabela de códigos do guia.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/users/{user}/banner": {
+      "get": {
+        "tags": [
+          "Pessoas e conversas privadas"
+        ],
+        "summary": "Baixar banner do perfil com Bearer",
+        "operationId": "getV1UsersUserBanner",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "v",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Baixar banner do perfil com Bearer",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
                 }
               }
             }

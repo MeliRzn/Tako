@@ -127,12 +127,43 @@ Com SMTP e `PUBLIC_URL` configurados, a confirmação de cadastro, o vínculo e 
 
 | Tela | Ação do app |
 |---|---|
-| Perfil | Leia `/v1/me` antes de `PATCH /v1/me`. Reenvie `name`, `bio` (500 bytes), `status` (120), `avatar` e `banner` (256 cada). Omitidos são apagados; avatar e banner são referências, não bytes. E-mail não é público. |
+| Perfil | Leia `GET /v1/me` e envie **somente alterações** no `PATCH /v1/me`. E-mail não é público. |
 | Amigos | `GET /v1/friends` separa `incoming`, `outgoing`, `friends`. `POST /v1/friends/{user}` solicita ou aceita; `DELETE` cancela ou remove. Use o ID do usuário, não o handle. |
 | Bloqueios | `PUT /v1/blocks/{user}` remove amizade e restringe DMs, consulta direta do perfil e sinalização. Não oculta mensagens de canais públicos. Desbloquear não refaz amizade. |
 | DMs | `POST /v1/dm/{user}` retorna canal existente (200) ou novo (201). `POST /v1/groups` com `{"name":"Equipe","participants":["U2","U3"]}` cria conversa de 3–10 pessoas. Não inclua o autor. Demais participantes precisam ser amigos do autor; não pode haver bloqueio entre pares. O grupo é fixo. |
 | Comunidades | `POST /v1/communities` com `name`. Convites de uso único: `POST /v1/communities/{group}/invites` → `code`, depois `POST /v1/join/{code}`. `roles` associa IDs a cargos. |
 | Canais | `GET /v1/channels` inclui DMs (`participants`), canais de comunidade (`community`) e públicos. `POST /v1/channels` com `name` (1–48), `mood` (1–20), `category` opcional (64 bytes), `community` e `minimum` opcionais. Sem comunidade é público. Não presuma ordem nas listagens. |
+
+### Integração da tela de edição de perfil no app
+
+Use `Authorization: Bearer <token>` em todas as chamadas, inclusive na leitura das imagens. `GET /v1/me` retorna os dados atuais, `GET /v1/users/{user}` retorna o perfil de outra pessoa pelo ID. `PATCH /v1/me` aceita um objeto JSON com pelo menos um campo. Exemplo:
+
+```json
+{"name":"Lia","username":"lia_91","bio":"Arte e música 🎧","status":"Editando um vídeo","pronouns":"ela/dela","accent":"#745CFA","website":"https://example.org"}
+```
+
+- `name`: 1–32 caracteres. `bio`: até 500. `status`: até 120. `pronouns`: até 40. `accent`: `#RRGGBB`. `website`: HTTPS, até 512 bytes. Envie `""` para limpar um campo opcional. Campos omitidos são preservados. `created_at` é somente leitura em UTC e pode faltar em contas antigas.
+- Username: envie `handle` **ou** `username`, nunca ambos. O retorno, cadastro, login e busca usam o nome canônico `handle`. São 3–24 letras ASCII, dígitos ou `_`, normalizados para minúsculas. A mudança preserva o ID, senha, sessões, amizades e cargos. Atualize o handle salvo para o próximo login. O anterior fica disponível. Convidados não podem definir handle. `409` significa ocupado; nenhuma outra alteração do PATCH é aplicada nesse caso. Use o ID como chave, nunca o username.
+- Para avatar e banner, envie **bytes puros** da galeria, sem JSON, base64 ou multipart. `PUT /v1/me/avatar` (4 MiB) e `PUT /v1/me/banner` (8 MiB) aceitam PNG ou JPEG, até 4096 px por lado e 8 milhões de pixels. Oriente, redimensione e recorte no aplicativo antes do envio. O servidor decodifica e recodifica a imagem, sem preservar EXIF. Erros: `413` tamanho, `415` formato, `400` imagem corrompida. Remova com `DELETE` no mesmo caminho. O armazenamento segue a configuração local ou S3. As referências legadas em JSON ainda são aceitas até o primeiro upload, mas não use PATCH para sobrescrever imagens gerenciadas.
+- Cada alteração retorna **200 e o perfil atualizado**. Ao salvar texto e imagens, trate cada chamada como uma operação independente. O campo `avatar` ou `banner` passa a conter um caminho como `/v1/users/U1/avatar?v=VERSAO`. Use a origem da API **sem** outro `/v1`, com Bearer, e armazene a imagem em cache pela versão. Nunca encaminhe Bearer a URLs externas. Se o campo faltar, exiba o padrão. Se uma versão antiga retornar 404, atualize o perfil pelo ID. Mensagens antigas contêm uma cópia do autor da época.
+
+Exemplo de requisições HTTP para o cliente mobile:
+
+```http
+PATCH /v1/me HTTP/1.1
+Authorization: Bearer TOKEN
+Content-Type: application/json
+
+{"bio":"Nova biografia"}
+```
+
+```http
+PUT /v1/me/avatar HTTP/1.1
+Authorization: Bearer TOKEN
+Content-Type: image/jpeg
+
+<bytes da imagem>
+```
 
 Hierarquia: `owner > admin > moderator > member`. Só o dono altera cargos e transfere a propriedade; precisa transferir antes de sair. Admin/dono criam canais e convites e podem desbanir. Moderadores ou superiores podem consultar denúncias e auditoria, expulsar/banir membros inferiores, fixar e remover mensagens da comunidade. Atribua `minimum` só em comunidades e nunca acima do próprio cargo. Em caso de perda de acesso, descarte a visão local do canal e atualize a lista. As rotas de moderação estão em [todas as rotas](ROTAS.md).
 
