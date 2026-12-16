@@ -100,7 +100,13 @@ jobs:
         working-directory: backend
         run: |
           go mod tidy
-          git diff --exit-code -- go.mod go.sum
+          if ! git diff --quiet -- go.mod go.sum; then
+            git diff -- go.mod go.sum | tail -n 20 | while IFS= read -r line; do
+              escaped=${line//'%'/'%25'}
+              echo "::error title=Go module tidy diff::$escaped"
+            done
+            exit 1
+          fi
 
       - name: Test API and PostgreSQL account flow
         working-directory: backend
