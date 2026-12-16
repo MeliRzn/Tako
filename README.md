@@ -4,7 +4,7 @@ Plataforma nativa Android para comunicação e comunidades. O repositório foi i
 
 ## Estado atual
 
-**Fase 1 — fundação inicial:** módulo Android nativo, Compose, tema adaptável claro/escuro e uma tela inicial de produto. Ainda não há autenticação real, backend, banco local, transporte em tempo real nem APK validado. Nenhuma credencial ou segredo deve ser incluído no código.
+**Fase 1 — fundação inicial:** módulo Android nativo, Compose, tema escuro profundo fixo e uma tela inicial de produto. Ainda não há autenticação real, backend, banco local, transporte em tempo real nem APK validado. Nenhuma credencial ou segredo deve ser incluído no código.
 
 ## Requisitos de desenvolvimento
 
