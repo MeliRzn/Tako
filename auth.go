@@ -132,7 +132,8 @@ func (s *server) access(w http.ResponseWriter, r *http.Request) {
 	}
 	var msg delivery
 	status, body := s.accountOp(op, h, c, u, in, r, &msg)
-	if before != nil && status < 400 {
+	pendingLogin := op == "login" && status == http.StatusForbidden && msg.to != ""
+	if before != nil && (status < 400 || pendingLogin) {
 		if !s.persist() {
 			var old state
 			json.Unmarshal(before, &old)
@@ -149,7 +150,7 @@ func (s *server) access(w http.ResponseWriter, r *http.Request) {
 	}
 	send := s.send
 	s.Unlock()
-	if status >= 400 {
+	if status >= 400 && !(op == "login" && status == http.StatusForbidden) {
 		fail(w, status, body.(string))
 		return
 	}
@@ -157,7 +158,9 @@ func (s *server) access(w http.ResponseWriter, r *http.Request) {
 		go func() {
 			if err := send(msg.to, msg.subject, msg.code); err != nil {
 				failedDeliveries.Add(1)
-				log.Printf("Falha no envio SMTP (%T); solicite novo código", err)
+				logSMTPFailure(err)
+			} else {
+				log.Printf("SMTP: mensagem aceita pelo servidor (%s)", msg.subject)
 			}
 		}()
 	}
@@ -206,7 +209,19 @@ func (s *server) accountOp(op, h string, c credential, u guest, in authInput, r 
 		}
 	case "login":
 		if !c.Verified && (c.RequireVerification || in.Email != "") {
-			return 403, "Confirme o e-mail"
+			if s.send == nil {
+				return 503, "SMTP não configurado"
+			}
+			// Keep the original signup link usable even if the automatic resend fails.
+			wait := c.LoginVerify.Until.Add(time.Minute - ticketLifetime).Sub(now)
+			queued := wait <= 0
+			if queued {
+				c.LoginVerify, msg.code = newTicket()
+				msg.to, msg.subject = c.Email, "Verificar conta"
+				s.Accounts[h] = c
+				wait = time.Minute
+			}
+			return http.StatusForbidden, object{"error": "Confirme o e-mail", "verification_required": true, "resend_queued": queued, "retry_after": int((wait + time.Second - 1) / time.Second)}
 		}
 		if c.Secret != "" && in.OTP == "" {
 			return 401, "OTP necessário"
@@ -230,15 +245,17 @@ func (s *server) accountOp(op, h string, c credential, u guest, in authInput, r 
 			return 401, invalid
 		}
 		c.Email = in.Email
+		c.LoginVerify = ticket{}
 		c.Verify, msg.code = newTicket()
 		msg.to, msg.subject = c.Email, "Verificar conta"
 		s.Accounts[h] = c
 		return 202, accepted
 	case "verify":
-		if in.Email == "" || !c.Verify.valid(in.Code) {
+		if in.Email == "" || (!c.Verify.valid(in.Code) && !c.LoginVerify.valid(in.Code)) {
 			return 400, invalid
 		}
 		c.Verified = true
+		c.LoginVerify = ticket{}
 		c.Verify = ticket{}
 		s.Accounts[h] = c
 		return 200, ok
@@ -251,6 +268,7 @@ func (s *server) accountOp(op, h string, c credential, u guest, in authInput, r 
 				c.Reset, msg.code = newTicket()
 				msg.to, msg.subject = c.Email, "Redefinir senha"
 			} else if op == "resend" && !c.Verified {
+				c.LoginVerify = ticket{}
 				c.Verify, msg.code = newTicket()
 				msg.to, msg.subject = c.Email, "Verificar conta"
 			}

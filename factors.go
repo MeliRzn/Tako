@@ -14,6 +14,8 @@ import (
 	"time"
 )
 
+const ticketLifetime = 20 * time.Minute
+
 type ticket struct {
 	Hash  string
 	Until time.Time
@@ -22,7 +24,7 @@ type ticket struct {
 func digest(v string) string { x := sha256.Sum256([]byte(v)); return hex.EncodeToString(x[:]) }
 func newTicket() (ticket, string) {
 	v := rand.Text()
-	return ticket{digest(v), time.Now().Add(20 * time.Minute)}, v
+	return ticket{digest(v), time.Now().Add(ticketLifetime)}, v
 }
 func (t ticket) valid(v string) bool { return time.Now().Before(t.Until) && t.Hash == digest(v) }
 func secret() string                 { var b [20]byte; rand.Read(b[:]); return base32.StdEncoding.EncodeToString(b[:]) }

@@ -16,7 +16,7 @@ Método e rota | Autorização | Corpo ou consulta | Sucesso | Função
 `GET /health` | Pública | — | 200 {status} | Processo ativo, sem testar dependências
 `POST /v1/guests` | Pública | name device? | 201 Session | Entrar como convidado
 `POST /v1/register` | Pública | name handle password email? device? | 201 Session, 202 {verification_required} | Cadastrar; com e-mail exige confirmação
-`POST /v1/login` | Pública | handle? email? password otp? device? | 201 Session | Usar handle ou email. OTP se 2FA ativo
+`POST /v1/login` | Pública | handle? email? password otp? device? | 201 Session, 403 {error, verification_required, resend_queued, retry_after} | Usar handle ou email. OTP se 2FA ativo. Reenvio automático se pendente
 `POST /v1/refresh` | Pública | refresh_token | 201 Session | Renovar e substituir o par anterior
 `POST /v1/email` | Bearer | email password otp? | 202 {accepted} | Vincular e-mail a conta sem endereço confirmado
 `POST /v1/verify` | Pública | email code | 200 {ok} | Confirmar e-mail

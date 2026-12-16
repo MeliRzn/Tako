@@ -26,6 +26,9 @@ func TestAuthentication(t *testing.T) {
 	h := routesWithMail(fresh(), save, send)
 	type result struct {
 		Token, Secret string
+		Queued        bool     `json:"resend_queued"`
+		Pending       bool     `json:"verification_required"`
+		Wait          int      `json:"retry_after"`
 		Refresh       string   `json:"refresh_token"`
 		ID            string   `json:"device_id"`
 		Codes         []string `json:"recovery_codes"`
@@ -53,8 +56,21 @@ func TestAuthentication(t *testing.T) {
 	login := object{"email": email, "password": pass, "device": "Tablet"}
 	call("POST", "register", "", object{"name": "Lia", "handle": "lia", "email": "LIA@example.org", "password": pass}, 202)
 	code := receive()
-	call("POST", "login", "", login, 403)
-	call("POST", "verify", "", object{"email": email, "code": code}, 200)
+	call("POST", "login", "", object{"email": email, "password": "senha-incorreta"}, 401)
+	first := call("POST", "login", "", login, 403)
+	if !first.Pending || !first.Queued || first.Wait != 60 || first.Token != "" {
+		t.Fatal("missing automatic resend")
+	}
+	newCode := receive()
+	if code == newCode {
+		t.Fatal("duplicate code")
+	}
+	second := call("POST", "login", "", object{"handle": "lia", "password": pass}, 403)
+	if second.Queued || !second.Pending || second.Wait <= 0 {
+		t.Fatal("missing cooldown")
+	}
+	call("POST", "verify", "", object{"email": email, "code": newCode}, 200)
+	call("POST", "verify", "", object{"email": email, "code": newCode}, 400)
 	call("POST", "verify", "", object{"email": email, "code": code}, 400)
 	a := call("POST", "login", "", login, 201)
 	var data state

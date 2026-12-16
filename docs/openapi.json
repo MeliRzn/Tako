@@ -531,16 +531,40 @@
         "tags": [
           "Conta e sessão"
         ],
-        "summary": "Usar handle ou email. OTP se 2FA ativo",
+        "summary": "Usar handle ou email. OTP se 2FA ativo. Reenvio automático se pendente",
         "operationId": "postV1Login",
         "parameters": [],
         "responses": {
           "201": {
-            "description": "Usar handle ou email. OTP se 2FA ativo",
+            "description": "Usar handle ou email. OTP se 2FA ativo. Reenvio automático se pendente",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Session"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Usar handle ou email. OTP se 2FA ativo. Reenvio automático se pendente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "verification_required": {
+                      "type": "boolean"
+                    },
+                    "resend_queued": {
+                      "type": "boolean"
+                    },
+                    "retry_after": {
+                      "type": "integer"
+                    }
+                  }
                 }
               }
             }

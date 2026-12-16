@@ -37,7 +37,7 @@ type credential struct {
 	PendingUntil                  time.Time
 	LastStep                      int64
 	Backup                        []string
-	Verify, Reset                 ticket
+	Verify, Reset, LoginVerify    ticket
 	Hash                          []byte
 }
 type session struct {

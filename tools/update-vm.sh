@@ -21,7 +21,11 @@ cat .env > "$backup"
 echo "Backup privado do ambiente: $backup"
 mv "$tmp" .env
 docker compose up -d --no-deps api
-curl --retry 15 --retry-delay 2 --retry-connrefused -fsS http://127.0.0.1:18765/health
+if ! curl --max-time 5 --retry 15 --retry-delay 2 --retry-all-errors -fsS http://127.0.0.1:18765/health; then
+ docker compose ps api
+ echo 'API não ficou pronta. Verifique docker compose logs --tail=40 api.' >&2
+ exit 1
+fi
 printf '\n'
 for path in health confirmar-email redefinir-senha; do
  curl --max-time 15 -fsS -o /dev/null -w "%{http_code} /$path\n" "$origin/$path"

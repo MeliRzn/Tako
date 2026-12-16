@@ -19,7 +19,7 @@ Este é o manual do servidor e do aplicativo. A referência completa está no fi
 | `REDIS_ADDR` | `host:porta` para o limite compartilhado de requisições, definido como `redis:6379` no Compose. |
 | `PUBLIC_URL` | Origem HTTPS pública, sem caminho, como `https://tako.lagoshost.com.br`. Habilita os botões nos e-mails. |
 | `TRUSTED_PROXY_IP` | IP exato do proxy visto pela API. Apenas esse IP pode informar `X-Real-IP`; deixe vazio sem proxy. |
-| `SMTP_ADDR`, `SMTP_FROM`, `SMTP_USER`, `SMTP_PASSWORD` | `host:587`, remetente, usuário e senha. Envio assíncrono com STARTTLS e certificado válido. Sem endereço ou remetente válidos, envio retorna 503. |
+| `SMTP_ADDR`, `SMTP_FROM`, `SMTP_USER`, `SMTP_PASSWORD` | `host:587`, remetente, usuário e senha. Envio assíncrono com STARTTLS na porta 587 ou TLS implícito na 465, exigindo certificado válido. Sem endereço ou remetente válidos, envio retorna 503. |
 | `TAKO_ADMINS` | IDs de contas administradoras, separados por vírgulas. Não use nomes ou e-mails. |
 | `LIVEKIT_URL`, `LIVEKIT_KEY`, `LIVEKIT_SECRET` | URL pública WSS, chave de API e segredo de pelo menos 32 bytes do projeto LiveKit. |
 | `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` | Endpoint sem bucket ou parâmetros, região (padrão `us-east-1`), bucket privado existente e par de acesso. |
@@ -66,8 +66,16 @@ curl -fsS "$BASE/v1/channels/geral/messages?after=0" -H "Authorization: Bearer $
 {"name":"Lia","handle":"lia_91","email":"lia@example.org","password":"senha-de-exemplo","device":"Tablet"}
 ```
 
-- **201** sem e-mail: a resposta já é uma sessão. **202** com `verification_required:true`: abra a confirmação. Envie `POST /v1/verify` com `{"email":"lia@example.org","code":"CODIGO"}`. Depois faça login. Reenvio: `POST /v1/resend` com `email`. Cada novo código substitui o anterior e dura 20 minutos. `202` não garante entrega SMTP.
+- **201** sem e-mail: a resposta já é uma sessão. **202** com `verification_required:true`: abra a confirmação. Envie `POST /v1/verify` com `{"email":"lia@example.org","code":"CODIGO"}`. Depois faça login. Reenvio: `POST /v1/resend` com `email`. O reenvio manual substitui todos os códigos anteriores. Cada código dura 20 minutos. `202` não garante entrega SMTP.
 - `POST /v1/login`: envie `password` e **um** de `handle` ou `email`. Com 2FA, inclua `otp` como string, mantendo zeros à esquerda. `401` com `OTP necessário` pede segunda etapa, `403` com `Confirme o e-mail` pede confirmação. Não execute refresh em erros de login.
+
+**Login pendente:** com senha correta, o `403` abaixo não significa indisponibilidade. Abra a tela de confirmação em vez de repetir o login ou chamar `/resend` automaticamente. `resend_queued` indica se esta tentativa iniciou envio assíncrono, não entrega. `retry_after` informa em segundos quando um login poderá solicitar o próximo envio automático. O código do cadastro ou último reenvio manual continua válido junto com o último código automático até expirar. Confirmar qualquer um invalida ambos. Credenciais incorretas não disparam e-mail.
+
+```json
+{"error":"Confirme o e-mail","verification_required":true,"resend_queued":true,"retry_after":60}
+```
+
+Para diagnosticar: `docker compose logs --since=10m api | grep SMTP`. A etapa e o código SMTP ajudam a distinguir DNS, conexão, STARTTLS, autenticação e recusa de destinatário. Aceitação pelo servidor não garante chegada à caixa de entrada. Se aceito e não recebido, consulte spam, devoluções e rastreamento do provedor.
 - `POST /v1/guests` cria outra identidade a cada chamada, sem senha. Não confunda nome de exibição com identificador único. Convidados não acessam a gestão de segurança e dispositivos.
 
 ### Resposta de sessão (201)
