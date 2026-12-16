@@ -134,6 +134,21 @@ Com SMTP e `PUBLIC_URL` configurados, a confirmação de cadastro, o vínculo e 
 | Comunidades | `POST /v1/communities` com `name`. Convites de uso único: `POST /v1/communities/{group}/invites` → `code`, depois `POST /v1/join/{code}`. `roles` associa IDs a cargos. |
 | Canais | `GET /v1/channels` inclui DMs (`participants`), canais de comunidade (`community`) e públicos. `POST /v1/channels` com `name` (1–48), `mood` (1–20), `category` opcional (64 bytes), `community` e `minimum` opcionais. Sem comunidade é público. Não presuma ordem nas listagens. |
 
+### Mensagens privadas no aplicativo
+
+1. Abra ou recupere a conversa com `POST /v1/dm/{user}` (ID do amigo). A resposta é um canal com `id` e `participants`. Para um grupo, use `POST /v1/groups`. Em seguida use o **ID do canal**, não o do amigo, nas rotas de mensagens.
+2. `GET /v1/conversations` retorna uma lista de objetos com `channel`, `members` (inclui o próprio usuário), `last_message` (última não removida ou `null`), `unread`, `muted` e `read_through` (mapa de ID de participante para último ID lido). DMs mais recentes primeiro. `GET /v1/dms` permanece disponível na versão simples. O servidor restringe o acesso, mas as mensagens não têm criptografia ponta a ponta.
+3. `POST /v1/channels/{id}/messages` com `{"text":"Oi!"}` envia na DM. `GET /v1/channels/{id}/messages?after=0` recupera o histórico. Anexos, respostas, edições e reações usam a mesma API do chat. Após exibir, envie `POST /v1/channels/{id}/read` com `{"through":12}`. Só marque uma mensagem como lida pelo outro participante se o cursor dele alcançar o ID dela.
+4. Mantenha **um WebSocket pessoal** em `/v1/events` mesmo fora da conversa. Primeiro frame `{"token":"ACESSO"}`; aguarde `{"type":"ready"}`. Depois disso o canal é só de recebimento. `dm.message` traz `data.channel` e `data.message` (inclusive edições e remoções), `dm.read` traz `data.channel`, `data.user`, `data.through`, e `call` traz o objeto da ligação em `data`. Atualize por ID sem duplicar eventos do socket de canal. Após reconectar consulte `/v1/conversations` e `/v1/calls?active=1` para recuperar o estado. Para digitação e sinalização use o socket do canal.
+
+### Ligações individuais no app
+
+- `POST /v1/dms/{id}/calls` com `{"kind":"audio"}` ou `{"kind":"video"}` inicia uma chamada entre amigos. Retorna 201 com `id`, `caller`, `callee`, `channel`, `kind`, `state`, `created_at`, `expires_at`. Só uma ligação por participante (`409` se ocupado). Até seis tentativas por minuto por autor.
+- Em `ringing`, toque apenas no aparelho de `callee`. Sem resposta em 45 segundos muda para `missed`. Só o destinatário pode enviar `POST /v1/calls/{call}/accept` ou `/decline` (sem corpo). O chamador cancela com `/end`. Pare de tocar em todos os aparelhos ao receber `active`, `cancelled`, `declined`, `missed` ou `ended`.
+- Em `active`, cada lado pode obter seu próprio token em `POST /v1/calls/{call}/meeting` para uma sala LiveKit isolada. `503` indica falta de configuração. Alternativamente implemente WebRTC direto no cliente com `signal` no canal privado após aceite; inclua o ID da ligação no payload e confira o remetente. Nunca abra microfone ou câmera sem consentimento. O aceite sinaliza intenção, não confirma conexão de mídia.
+- Ambos podem desligar com `POST /v1/calls/{call}/end`. Ao receber fim ou bloqueio, o app deve desconectar a mídia. Limite de estado ativo: 4 horas. O backend não remove participantes já conectados ao SFU. `GET /v1/calls` lista até 100 chamadas recentes. Consulte `/v1/calls/{call}` ao retomar o app. Ligações em grupo usam a sala de canal LiveKit, sem o fluxo de toque individual.
+- Com FCM registrado e DM não silenciada, o aviso de ligação inclui `data.kind=incoming_call`, `data.call` e `data.channel`. Verifique o estado antes de exibir uma chamada atrasada. Não é garantia de toque com o app fechado. Interface de chamada, permissão de notificações, áudio e integração nativa em segundo plano dependem do cliente Android/iOS.
+
 ### Integração da tela de edição de perfil no app
 
 Use `Authorization: Bearer <token>` em todas as chamadas, inclusive na leitura das imagens. `GET /v1/me` retorna os dados atuais, `GET /v1/users/{user}` retorna o perfil de outra pessoa pelo ID. `PATCH /v1/me` aceita um objeto JSON com pelo menos um campo. Exemplo:

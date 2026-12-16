@@ -140,3 +140,17 @@ Método e rota | Autorização | Corpo ou consulta | Sucesso | Função
 `GET /v1/channels/{id}/messages/{number}` | Bearer | — | 200 Message | Consultar uma mensagem, inclusive marcador de exclusão
 `GET /v1/channels/{id}/online` | Bearer | — | 200 mapa de boolean | IDs com WebSocket ativo neste canal
 `GET /v1/channels/{id}/read` | Bearer | — | 200 integer | Último ID lido por mim, zero se não marcado
+
+## Conversas e ligações no aplicativo
+
+Método e rota | Autorização | Corpo ou consulta | Sucesso | Função
+---|---|---|---|---
+`GET /v1/conversations` | Bearer | — | 200 Conversation[] | Caixa de entrada das DMs em ordem de atividade
+`GET /v1/events` | Pública | — | 101 Upgrade | WebSocket pessoal: envie token no primeiro frame em 8 segundos
+`POST /v1/dms/{id}/calls` | Bearer | kind | 201 Call | Ligar para amigo na DM individual
+`GET /v1/calls` | Bearer | query: active | 200 Call[] | Histórico recente; active=1 filtra ligações em curso ou chamando
+`GET /v1/calls/{call}` | Bearer | — | 200 Call | Consultar ligação
+`POST /v1/calls/{call}/accept` | Bearer | — | 200 Call | Atender
+`POST /v1/calls/{call}/decline` | Bearer | — | 200 Call | Recusar
+`POST /v1/calls/{call}/end` | Bearer | — | 200 Call | Cancelar ou desligar
+`POST /v1/calls/{call}/meeting` | Bearer | — | 200 {url, room, token, expires_at} | Obter token LiveKit para ligação aceita

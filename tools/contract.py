@@ -112,6 +112,17 @@ add('GET',g+'members','Perfis de membros, sem bloqueados',arr(U));add('GET',g+'c
 add('GET',g+'invites','Admin ou dono lista códigos ativos',arr(S));add('DELETE',g+'invites/{code}','Admin ou dono revoga convite');add('GET',g+'bans','Admin ou dono lista IDs banidos',arr(S))
 add('GET',c[:-1],'Detalhes do canal',C);add('PATCH',c[:-1],'Admin ou dono edita canal da comunidade; omitir categoria limpa o campo',C,'name mood category?')
 add('GET',m,'Consultar uma mensagem, inclusive marcador de exclusão',M);add('GET',c+'online','IDs com WebSocket ativo neste canal',mapping(B));add('GET',c+'read','Último ID lido por mim, zero se não marcado',I)
+section('Conversas e ligações no aplicativo')
+schemas['Call']=obj(id=S,channel=S,caller=S,callee=S,kind=dict(S,enum=['audio','video']),state=dict(S,enum=['ringing','active','declined','cancelled','ended','missed']),created_at=D,expires_at=D,accepted_at=D,ended_at=D)
+schemas['Conversation']=obj(channel=C,members=arr(U),last_message={'allOf':[M],'nullable':True,'type':'object'},unread=I,read_through=mapping(I),muted=B)
+add('GET','conversations','Caixa de entrada das DMs em ordem de atividade',arr(ref('Conversation')))
+add('GET','events','WebSocket pessoal: envie token no primeiro frame em 8 segundos',None,status=101,public=True)
+add('POST','dms/{id}/calls','Ligar para amigo na DM individual',ref('Call'),'kind',201)
+paths['/v1/dms/{id}/calls']['post']['requestBody']['content']['application/json']['schema']['properties']['kind']=dict(S,enum=['audio','video'])
+add('GET','calls','Histórico recente; active=1 filtra ligações em curso ou chamando',arr(ref('Call')),query='active')
+add('GET','calls/{call}','Consultar ligação',ref('Call'))
+for action,title in [('accept','Atender'),('decline','Recusar'),('end','Cancelar ou desligar')]:add('POST','calls/{call}/'+action,title,ref('Call'))
+add('POST','calls/{call}/meeting','Obter token LiveKit para ligação aceita',obj(url=S,room=S,token=S,expires_at=D))
 (out/'openapi.json').write_text(json.dumps(doc,indent=2,ensure_ascii=False)+'\n');(out/'ROTAS.md').write_text('\n'.join(lines)+'\n')
 # README is the source of the integration manual, including the inline route index.
 readme=out.parent/'README.md'

@@ -291,6 +291,92 @@
         "required": [
           "error"
         ]
+      },
+      "Call": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "caller": {
+            "type": "string"
+          },
+          "callee": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "audio",
+              "video"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "ringing",
+              "active",
+              "declined",
+              "cancelled",
+              "ended",
+              "missed"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "accepted_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ended_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Conversation": {
+        "type": "object",
+        "properties": {
+          "channel": {
+            "$ref": "#/components/schemas/Channel"
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/User"
+            }
+          },
+          "last_message": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Message"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "unread": {
+            "type": "integer"
+          },
+          "read_through": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          },
+          "muted": {
+            "type": "boolean"
+          }
+        }
       }
     },
     "securitySchemes": {
@@ -5151,6 +5237,393 @@
                   "type": "object",
                   "additionalProperties": {
                     "type": "boolean"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro da API. Consulte a tabela de códigos do guia.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/conversations": {
+      "get": {
+        "tags": [
+          "Conversas e ligações no aplicativo"
+        ],
+        "summary": "Caixa de entrada das DMs em ordem de atividade",
+        "operationId": "getV1Conversations",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Caixa de entrada das DMs em ordem de atividade",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Conversation"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro da API. Consulte a tabela de códigos do guia.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/events": {
+      "get": {
+        "tags": [
+          "Conversas e ligações no aplicativo"
+        ],
+        "summary": "WebSocket pessoal: envie token no primeiro frame em 8 segundos",
+        "operationId": "getV1Events",
+        "parameters": [],
+        "responses": {
+          "101": {
+            "description": "WebSocket pessoal: envie token no primeiro frame em 8 segundos"
+          },
+          "default": {
+            "description": "Erro da API. Consulte a tabela de códigos do guia.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/v1/dms/{id}/calls": {
+      "post": {
+        "tags": [
+          "Conversas e ligações no aplicativo"
+        ],
+        "summary": "Ligar para amigo na DM individual",
+        "operationId": "postV1DmsIdCalls",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Ligar para amigo na DM individual",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Call"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro da API. Consulte a tabela de códigos do guia.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "audio",
+                      "video"
+                    ]
+                  }
+                },
+                "required": [
+                  "kind"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/calls": {
+      "get": {
+        "tags": [
+          "Conversas e ligações no aplicativo"
+        ],
+        "summary": "Histórico recente; active=1 filtra ligações em curso ou chamando",
+        "operationId": "getV1Calls",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "active",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Histórico recente; active=1 filtra ligações em curso ou chamando",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Call"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro da API. Consulte a tabela de códigos do guia.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/calls/{call}": {
+      "get": {
+        "tags": [
+          "Conversas e ligações no aplicativo"
+        ],
+        "summary": "Consultar ligação",
+        "operationId": "getV1CallsCall",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "call",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Consultar ligação",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Call"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro da API. Consulte a tabela de códigos do guia.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/calls/{call}/accept": {
+      "post": {
+        "tags": [
+          "Conversas e ligações no aplicativo"
+        ],
+        "summary": "Atender",
+        "operationId": "postV1CallsCallAccept",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "call",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Atender",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Call"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro da API. Consulte a tabela de códigos do guia.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/calls/{call}/decline": {
+      "post": {
+        "tags": [
+          "Conversas e ligações no aplicativo"
+        ],
+        "summary": "Recusar",
+        "operationId": "postV1CallsCallDecline",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "call",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Recusar",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Call"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro da API. Consulte a tabela de códigos do guia.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/calls/{call}/end": {
+      "post": {
+        "tags": [
+          "Conversas e ligações no aplicativo"
+        ],
+        "summary": "Cancelar ou desligar",
+        "operationId": "postV1CallsCallEnd",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "call",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cancelar ou desligar",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Call"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro da API. Consulte a tabela de códigos do guia.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/calls/{call}/meeting": {
+      "post": {
+        "tags": [
+          "Conversas e ligações no aplicativo"
+        ],
+        "summary": "Obter token LiveKit para ligação aceita",
+        "operationId": "postV1CallsCallMeeting",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "call",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Obter token LiveKit para ligação aceita",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "url": {
+                      "type": "string"
+                    },
+                    "room": {
+                      "type": "string"
+                    },
+                    "token": {
+                      "type": "string"
+                    },
+                    "expires_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
                   }
                 }
               }

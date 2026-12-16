@@ -80,6 +80,7 @@ func (s *server) allowed(id, user string) bool {
 }
 
 type input struct {
+	Kind                                                                                                                  string
 	Base, Color, Token                                                                                                    string
 	Participants, Options                                                                                                 []string
 	Choice                                                                                                                *int
@@ -117,6 +118,18 @@ func (s *server) handle(w http.ResponseWriter, r *http.Request) {
 		fail(w, code, value.(string))
 		return
 	}
+	var stopped []call
+	if r.Pattern == "PUT /v1/blocks/{user}" {
+		now := time.Now().UTC()
+		for key, c := range s.Calls {
+			if c.includes(u.ID) && c.includes(r.PathValue("user")) && c.current(now).Ended == nil {
+				c.State = "ended"
+				c.Ended = &now
+				s.Calls[key] = c
+				stopped = append(stopped, c)
+			}
+		}
+	}
 	if write && !s.persist() {
 		var old state
 		json.Unmarshal(before, &old)
@@ -127,8 +140,22 @@ func (s *server) handle(w http.ResponseWriter, r *http.Request) {
 	}
 	if write {
 		s.deliver()
+		for _, c := range stopped {
+			s.personal(c.Caller, "call", c)
+			s.personal(c.Callee, "call", c)
+		}
+		if c, ok := value.(call); ok {
+			s.callEvent(c)
+			if c.Ended == nil {
+				s.scheduleCall(c)
+			}
+		}
+		if r.Pattern == "POST /v1/channels/{id}/read" {
+			cid := r.PathValue("id")
+			s.dmEvent(cid, "dm.read", object{"channel": cid, "user": u.ID, "through": value})
+		}
 		for p := range s.peers {
-			if !s.allowed(p.room, p.id) {
+			if p.room != "" && !s.allowed(p.room, p.id) {
 				p.conn.Close()
 			}
 		}
@@ -140,6 +167,7 @@ func (s *server) handle(w http.ResponseWriter, r *http.Request) {
 			delete(s.changed, id)
 		}
 		s.emit(id, "message", msg, "")
+		s.dmEvent(id, "dm.message", object{"channel": id, "message": msg})
 		if code == 201 && s.Rooms[id].Group == "" && len(s.Rooms[id].Pair) == 0 {
 			webhook(id, msg)
 		}
@@ -160,6 +188,9 @@ func (s *server) apply(r *http.Request, u guest, in input) (int, any) {
 	}
 	if other != "" && s.blocked(id, other) && (r.Pattern == "POST /v1/friends/{user}" || r.Pattern == "GET /v1/users/{user}") {
 		return 403, "Contato indisponível"
+	}
+	if code, result := s.callAction(r, id, in); code != 0 {
+		return code, result
 	}
 	if code, result := s.directory(r, id, in); code != 0 {
 		return code, result

@@ -27,6 +27,9 @@ func (s *server) emit(room, kind string, data any, to string) {
 	}
 }
 func (s *server) presence(room string) {
+	if room == "" {
+		return
+	}
 	online := map[string]bool{}
 	for p := range s.peers {
 		if p.room == room && s.allowed(room, p.id) && s.user(p.token).ID != "" {
@@ -51,12 +54,15 @@ func (s *server) live(w http.ResponseWriter, r *http.Request) {
 	p := &peer{conn: c, room: r.PathValue("id"), token: auth.Token, out: make(chan []byte, 64)}
 	s.Lock()
 	p.id = s.user(p.token).ID
-	if !s.allowed(p.room, p.id) {
+	if p.id == "" || p.room != "" && !s.allowed(p.room, p.id) {
 		s.Unlock()
 		return
 	}
 	until := s.sessions[p.token].Until
 	s.peers[p] = true
+	if p.room == "" {
+		p.out <- []byte(`{"type":"ready"}`)
+	}
 	s.presence(p.room)
 	s.Unlock()
 	defer func() { s.Lock(); delete(s.peers, p); close(p.out); s.presence(p.room); s.Unlock() }()
@@ -99,7 +105,7 @@ func (s *server) live(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.Lock()
-		if s.user(p.token).ID == "" || !s.allowed(p.room, p.id) {
+		if s.user(p.token).ID == "" || p.room == "" || !s.allowed(p.room, p.id) {
 			s.Unlock()
 			return
 		}

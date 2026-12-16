@@ -10,7 +10,7 @@ import (
 )
 
 // Fixed identifiers only. Payloads retain the wire encoding of legacy records.
-var tables = map[string]string{"Notices": "notifications", "Mutes": "mutes", "Profiles": "profiles", "Accounts": "credentials", "Devices": "devices", "Rooms": "channels", "Groups": "communities", "Invites": "invitations", "Requests": "friendships", "Blocks": "blocks", "Reads": "read_cursors", "Stars": "favorites", "Bans": "bans", "Reports": "reports", "Audit": "audit_log", "Uploads": "attachments"}
+var tables = map[string]string{"Calls": "calls", "Notices": "notifications", "Mutes": "mutes", "Profiles": "profiles", "Accounts": "credentials", "Devices": "devices", "Rooms": "channels", "Groups": "communities", "Invites": "invitations", "Requests": "friendships", "Blocks": "blocks", "Reads": "read_cursors", "Stars": "favorites", "Bans": "bans", "Reports": "reports", "Audit": "audit_log", "Uploads": "attachments"}
 
 type rowKey struct {
 	table, id string

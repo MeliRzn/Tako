@@ -164,7 +164,13 @@ func push(token string, n notice) error {
 	if err != nil {
 		return err
 	}
-	b, _ := json.Marshal(object{"message": object{"token": token, "notification": object{"title": "Tako", "body": "Você tem uma nova notificação"}, "data": object{"notice": n.ID, "kind": n.Kind}}})
+	payload := object{"token": token, "notification": object{"title": "Tako", "body": "Você tem uma nova notificação"}, "data": object{"notice": n.ID, "kind": n.Kind}}
+	if n.Kind == "incoming_call" {
+		payload["notification"] = object{"title": "Tako", "body": "Ligação recebida"}
+		payload["data"] = object{"kind": n.Kind, "call": n.ID, "channel": n.Channel}
+		payload["android"] = object{"priority": "high", "ttl": "45s"}
+	}
+	b, _ := json.Marshal(object{"message": payload})
 	req, err := http.NewRequest("POST", "https://fcm.googleapis.com/v1/projects/"+url.PathEscape(project)+"/messages:send", bytes.NewReader(b))
 	if err != nil {
 		return err

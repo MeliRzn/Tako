@@ -34,6 +34,11 @@ func (s *server) meeting(w http.ResponseWriter, r *http.Request) {
 	s.Lock()
 	u := s.user(bearer(r))
 	allowed := s.allowed(id, u.ID)
+	if key := r.PathValue("call"); key != "" {
+		c := s.Calls[key].current(time.Now())
+		allowed = c.State == "active" && c.includes(u.ID) && s.allowed(c.Channel, u.ID)
+		id = "call-" + key
+	}
 	s.Unlock()
 	if u.ID == "" {
 		fail(w, 401, "Sessão inválida")

@@ -62,6 +62,7 @@ type server struct {
 	kdf      chan struct{}
 }
 type state struct {
+	Calls               map[string]call
 	Notices             map[string]notice
 	Mutes               map[string]bool
 	Blocks, Stars, Bans map[string]bool
@@ -147,6 +148,7 @@ func routesWithMail(data *state, save func([]byte) error, send mailer) http.Hand
 	m.HandleFunc("GET /confirmar-email", accountPage)
 	m.HandleFunc("GET /redefinir-senha", accountPage)
 	s.extraRoutes(m)
+	s.callsRoutes(m)
 	m.HandleFunc("POST /v1/channels/{id}/meeting", s.meeting)
 	m.metrics = s.metrics
 
