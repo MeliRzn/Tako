@@ -133,7 +133,7 @@ func (s *server) handle(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	if msg, ok := value.(message); ok {
+	if msg, ok := value.(message); write && ok {
 		id := r.PathValue("id")
 		if ch := s.changed[id]; ch != nil {
 			close(ch)
@@ -160,6 +160,9 @@ func (s *server) apply(r *http.Request, u guest, in input) (int, any) {
 	}
 	if other != "" && s.blocked(id, other) && (r.Pattern == "POST /v1/friends/{user}" || r.Pattern == "GET /v1/users/{user}") {
 		return 403, "Contato indisponível"
+	}
+	if code, result := s.directory(r, id, in); code != 0 {
+		return code, result
 	}
 	if code, result := s.extra(r, u, in); code != 0 {
 		return code, result

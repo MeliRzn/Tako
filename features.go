@@ -18,6 +18,9 @@ type record struct {
 
 func (s *server) blocked(a, b string) bool { return s.Blocks[a+b] || s.Blocks[b+a] }
 func (s *server) extraRoutes(m *router) {
+	for _, pattern := range directoryRoutes {
+		m.HandleFunc(pattern, s.handle)
+	}
 	for _, route := range []string{"POST groups", "GET admin/stats", "GET admin/reports", "DELETE admin/reports/{report}", "PUT push", "DELETE push", "POST communities/{group}/roles", "GET notifications", "DELETE notifications/{notice}", "PUT channels/{id}/mute", "DELETE channels/{id}/mute", "GET pulse", "GET blocks", "PUT blocks/{user}", "DELETE blocks/{user}", "GET inbox", "POST channels/{id}/read", "GET channels/{id}/search", "GET communities/{group}/audit", "GET communities/{group}/reports", "POST communities/{group}/reports/{user}", "POST communities/{group}/kick/{user}", "PUT communities/{group}/bans/{user}", "DELETE communities/{group}/bans/{user}", "POST communities/{group}/transfer/{user}", "DELETE communities/{group}/membership"} {
 		method, path, _ := strings.Cut(route, " ")
 		m.HandleFunc(method+" /v1/"+path, s.handle)

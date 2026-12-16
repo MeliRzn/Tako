@@ -1506,6 +1506,50 @@
             }
           }
         }
+      },
+      "get": {
+        "tags": [
+          "Diretório e gestão"
+        ],
+        "summary": "Estado: none, incoming, outgoing ou friends",
+        "operationId": "getV1FriendsUser",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Estado: none, incoming, outgoing ou friends",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro da API. Consulte a tabela de códigos do guia.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/v1/blocks": {
@@ -1842,6 +1886,48 @@
                     "code": {
                       "type": "string"
                     }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro da API. Consulte a tabela de códigos do guia.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Diretório e gestão"
+        ],
+        "summary": "Admin ou dono lista códigos ativos",
+        "operationId": "getV1CommunitiesGroupInvites",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "group",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Admin ou dono lista códigos ativos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
                   }
                 }
               }
@@ -2557,6 +2643,36 @@
             }
           }
         }
+      },
+      "delete": {
+        "tags": [
+          "Diretório e gestão"
+        ],
+        "summary": "Dispensar todos os meus avisos, inclusive além dos 100 exibidos",
+        "operationId": "deleteV1Notifications",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Dispensar todos os meus avisos, inclusive além dos 100 exibidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro da API. Consulte a tabela de códigos do guia.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/v1/notifications/{notice}": {
@@ -2653,6 +2769,45 @@
                 "required": [
                   "through"
                 ]
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Diretório e gestão"
+        ],
+        "summary": "Último ID lido por mim, zero se não marcado",
+        "operationId": "getV1ChannelsIdRead",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Último ID lido por mim, zero se não marcado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro da API. Consulte a tabela de códigos do guia.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
               }
             }
           }
@@ -3041,6 +3196,53 @@
         "responses": {
           "200": {
             "description": "Remover conteúdo mantendo o ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro da API. Consulte a tabela de códigos do guia.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Diretório e gestão"
+        ],
+        "summary": "Consultar uma mensagem, inclusive marcador de exclusão",
+        "operationId": "getV1ChannelsIdMessagesNumber",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "number",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Consultar uma mensagem, inclusive marcador de exclusão",
             "content": {
               "application/json": {
                 "schema": {
@@ -4013,6 +4215,548 @@
               "application/json": {
                 "schema": {
                   "type": "boolean"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro da API. Consulte a tabela de códigos do guia.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/users/search": {
+      "get": {
+        "tags": [
+          "Diretório e gestão"
+        ],
+        "summary": "Prefixo de handle, 3 a 24 caracteres, até 25 perfis",
+        "operationId": "getV1UsersSearch",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Prefixo de handle, 3 a 24 caracteres, até 25 perfis",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/User"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro da API. Consulte a tabela de códigos do guia.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/dms": {
+      "get": {
+        "tags": [
+          "Diretório e gestão"
+        ],
+        "summary": "Conversas privadas individuais e em grupo",
+        "operationId": "getV1Dms",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Conversas privadas individuais e em grupo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Channel"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro da API. Consulte a tabela de códigos do guia.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/mutes": {
+      "get": {
+        "tags": [
+          "Diretório e gestão"
+        ],
+        "summary": "IDs dos canais silenciados acessíveis",
+        "operationId": "getV1MeMutes",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "IDs dos canais silenciados acessíveis",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro da API. Consulte a tabela de códigos do guia.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/communities/{group}": {
+      "get": {
+        "tags": [
+          "Diretório e gestão"
+        ],
+        "summary": "Consultar comunidade da qual faço parte",
+        "operationId": "getV1CommunitiesGroup",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "group",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Consultar comunidade da qual faço parte",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Community"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro da API. Consulte a tabela de códigos do guia.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Diretório e gestão"
+        ],
+        "summary": "Admin ou dono altera nome da comunidade",
+        "operationId": "patchV1CommunitiesGroup",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "group",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Admin ou dono altera nome da comunidade",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Community"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro da API. Consulte a tabela de códigos do guia.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/communities/{group}/members": {
+      "get": {
+        "tags": [
+          "Diretório e gestão"
+        ],
+        "summary": "Perfis de membros, sem bloqueados",
+        "operationId": "getV1CommunitiesGroupMembers",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "group",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Perfis de membros, sem bloqueados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/User"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro da API. Consulte a tabela de códigos do guia.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/communities/{group}/channels": {
+      "get": {
+        "tags": [
+          "Diretório e gestão"
+        ],
+        "summary": "Canais visíveis desta comunidade",
+        "operationId": "getV1CommunitiesGroupChannels",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "group",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Canais visíveis desta comunidade",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Channel"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro da API. Consulte a tabela de códigos do guia.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/communities/{group}/invites/{code}": {
+      "delete": {
+        "tags": [
+          "Diretório e gestão"
+        ],
+        "summary": "Admin ou dono revoga convite",
+        "operationId": "deleteV1CommunitiesGroupInvitesCode",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "group",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Admin ou dono revoga convite",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro da API. Consulte a tabela de códigos do guia.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/communities/{group}/bans": {
+      "get": {
+        "tags": [
+          "Diretório e gestão"
+        ],
+        "summary": "Admin ou dono lista IDs banidos",
+        "operationId": "getV1CommunitiesGroupBans",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "group",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Admin ou dono lista IDs banidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro da API. Consulte a tabela de códigos do guia.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/channels/{id}": {
+      "get": {
+        "tags": [
+          "Diretório e gestão"
+        ],
+        "summary": "Detalhes do canal",
+        "operationId": "getV1ChannelsId",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Detalhes do canal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Channel"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro da API. Consulte a tabela de códigos do guia.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Diretório e gestão"
+        ],
+        "summary": "Admin ou dono edita canal da comunidade; omitir categoria limpa o campo",
+        "operationId": "patchV1ChannelsId",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Admin ou dono edita canal da comunidade; omitir categoria limpa o campo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Channel"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro da API. Consulte a tabela de códigos do guia.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "mood": {
+                    "type": "string"
+                  },
+                  "category": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "mood"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/channels/{id}/online": {
+      "get": {
+        "tags": [
+          "Diretório e gestão"
+        ],
+        "summary": "IDs com WebSocket ativo neste canal",
+        "operationId": "getV1ChannelsIdOnline",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "IDs com WebSocket ativo neste canal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "boolean"
+                  }
                 }
               }
             }

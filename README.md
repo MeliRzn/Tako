@@ -389,3 +389,25 @@ Método e rota | Autorização | Corpo ou consulta | Sucesso | Função
 `GET /v1/admin/stats` | Bearer | — | 200 mapa de integer | Contadores globais para administradores
 `GET /v1/admin/reports` | Bearer | — | 200 mapa de Record | Denúncias por ID
 `DELETE /v1/admin/reports/{report}` | Bearer | — | 200 boolean | Resolver denúncia e registrar ação
+
+### Diretório e gestão
+
+Método e rota | Autorização | Corpo ou consulta | Sucesso | Função
+---|---|---|---|---
+`GET /v1/users/search` | Bearer | query: q | 200 User[] | Prefixo de handle, 3 a 24 caracteres, até 25 perfis
+`GET /v1/friends/{user}` | Bearer | — | 200 {status} | Estado: none, incoming, outgoing ou friends
+`GET /v1/dms` | Bearer | — | 200 Channel[] | Conversas privadas individuais e em grupo
+`DELETE /v1/notifications` | Bearer | — | 200 boolean | Dispensar todos os meus avisos, inclusive além dos 100 exibidos
+`GET /v1/me/mutes` | Bearer | — | 200 string[] | IDs dos canais silenciados acessíveis
+`GET /v1/communities/{group}` | Bearer | — | 200 Community | Consultar comunidade da qual faço parte
+`PATCH /v1/communities/{group}` | Bearer | name | 200 Community | Admin ou dono altera nome da comunidade
+`GET /v1/communities/{group}/members` | Bearer | — | 200 User[] | Perfis de membros, sem bloqueados
+`GET /v1/communities/{group}/channels` | Bearer | — | 200 Channel[] | Canais visíveis desta comunidade
+`GET /v1/communities/{group}/invites` | Bearer | — | 200 string[] | Admin ou dono lista códigos ativos
+`DELETE /v1/communities/{group}/invites/{code}` | Bearer | — | 200 boolean | Admin ou dono revoga convite
+`GET /v1/communities/{group}/bans` | Bearer | — | 200 string[] | Admin ou dono lista IDs banidos
+`GET /v1/channels/{id}` | Bearer | — | 200 Channel | Detalhes do canal
+`PATCH /v1/channels/{id}` | Bearer | name mood category? | 200 Channel | Admin ou dono edita canal da comunidade; omitir categoria limpa o campo
+`GET /v1/channels/{id}/messages/{number}` | Bearer | — | 200 Message | Consultar uma mensagem, inclusive marcador de exclusão
+`GET /v1/channels/{id}/online` | Bearer | — | 200 mapa de boolean | IDs com WebSocket ativo neste canal
+`GET /v1/channels/{id}/read` | Bearer | — | 200 integer | Último ID lido por mim, zero se não marcado
