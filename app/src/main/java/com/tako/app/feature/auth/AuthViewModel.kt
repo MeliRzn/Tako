@@ -37,8 +37,19 @@ class AuthViewModel(
     init { viewModelScope.launch { restoreSession() } }
 
     fun signIn(identifier: String, password: String) = submit {
-        val session = api.login(identifier.trim(), password)
-        establish(session.accessToken, session.refreshToken, session.user)
+        try {
+            val session = api.login(identifier.trim(), password)
+            establish(session.accessToken, session.refreshToken, session.user)
+        } catch (error: AuthApiException) {
+            if (error.statusCode == 403 && error.message?.contains("Confirme o e-mail", ignoreCase = true) == true) {
+                val enteredEmail = identifier.trim().takeIf { it.contains('@') }.orEmpty()
+                _state.value = AuthUiState(
+                    isLoading = false,
+                    verificationEmail = enteredEmail,
+                    notice = if (enteredEmail.isEmpty()) "Sua conta precisa confirmar o e-mail. Informe o e-mail usado no cadastro e o código recebido." else "Sua conta ainda precisa confirmar o e-mail. Digite o código que enviamos para este endereço."
+                )
+            } else throw error
+        }
     }
 
     fun register(name: String, handle: String, email: String, password: String) = submit {
@@ -52,15 +63,17 @@ class AuthViewModel(
         }
     }
 
-    fun verifyEmail(code: String) = submit {
-        val email = _state.value.verificationEmail ?: return@submit
-        api.verifyEmail(email, code)
-        _state.value = AuthUiState(isLoading = false, loginIdentifier = email, notice = "E-mail confirmado. Agora entre com sua senha.")
+    fun verifyEmail(email: String, code: String) = submit {
+        val address = email.trim().ifBlank { _state.value.verificationEmail.orEmpty() }
+        if (address.isBlank()) throw IllegalArgumentException("Informe o e-mail usado no cadastro.")
+        api.verifyEmail(address, code)
+        _state.value = AuthUiState(isLoading = false, loginIdentifier = address, notice = "E-mail confirmado. Agora entre com sua senha.")
     }
 
-    fun resendVerification() = submit {
-        val email = _state.value.verificationEmail ?: return@submit
-        api.resendVerification(email)
+    fun resendVerification(email: String) = submit {
+        val address = email.trim().ifBlank { _state.value.verificationEmail.orEmpty() }
+        if (address.isBlank()) throw IllegalArgumentException("Informe o e-mail usado no cadastro.")
+        api.resendVerification(address)
         _state.value = _state.value.copy(isSubmitting = false, notice = "Se a conta ainda aguarda confirmação, enviamos um novo código.", error = null)
     }
 

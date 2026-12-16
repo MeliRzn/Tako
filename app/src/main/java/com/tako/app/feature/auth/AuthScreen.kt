@@ -56,8 +56,8 @@ fun AuthScreen(
     state: AuthUiState,
     onSignIn: (String, String) -> Unit,
     onRegister: (String, String, String, String) -> Unit,
-    onVerify: (String) -> Unit,
-    onResendCode: () -> Unit
+    onVerify: (String, String) -> Unit,
+    onResendCode: (String) -> Unit
 ) {
     var registering by rememberSaveable { mutableStateOf(false) }
     var identifier by rememberSaveable { mutableStateOf("") }
@@ -66,6 +66,10 @@ fun AuthScreen(
     var username by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
     var verificationCode by rememberSaveable { mutableStateOf("") }
+    var verificationAddress by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(state.verificationEmail) {
+        state.verificationEmail?.let { verificationAddress = it; verificationCode = "" }
+    }
     LaunchedEffect(state.loginIdentifier) {
         state.loginIdentifier?.let {
             identifier = it
@@ -138,12 +142,22 @@ fun AuthScreen(
                     )
 
                     if (state.verificationEmail != null) {
-                        Text(
-                            state.verificationEmail.orEmpty(),
-                            color = Color.White,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                        if (verificationAddress.isBlank()) {
+                            AuthField(
+                                verificationAddress,
+                                { verificationAddress = it.take(254) },
+                                "E-mail usado no cadastro",
+                                keyboardType = KeyboardType.Email,
+                                imeAction = ImeAction.Next
+                            )
+                        } else {
+                            Text(
+                                verificationAddress,
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                         AuthField(
                             verificationCode,
                             { verificationCode = it.filter(Char::isLetterOrDigit).take(64) },
@@ -185,7 +199,7 @@ fun AuthScreen(
                     Button(
                         onClick = {
                             when {
-                                state.verificationEmail != null -> onVerify(verificationCode)
+                                state.verificationEmail != null -> onVerify(verificationAddress, verificationCode)
                                 registering -> onRegister(name, username, email, password)
                                 else -> onSignIn(identifier, password)
                             }
@@ -205,7 +219,7 @@ fun AuthScreen(
                     }
 
                     if (state.verificationEmail != null) {
-                        TextButton(onClick = onResendCode, modifier = Modifier.fillMaxWidth(), enabled = !state.isSubmitting) {
+                        TextButton(onClick = { onResendCode(verificationAddress) }, modifier = Modifier.fillMaxWidth(), enabled = !state.isSubmitting && verificationAddress.isNotBlank()) {
                             Text("Reenviar código", color = TakoViolet, fontWeight = FontWeight.SemiBold)
                         }
                         TextButton(onClick = { registering = false; verificationCode = "" }, modifier = Modifier.fillMaxWidth()) {
