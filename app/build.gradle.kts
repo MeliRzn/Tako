@@ -4,8 +4,9 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val debugApiBaseUrl = project.providers.gradleProperty("TAKO_API_BASE_URL").orElse("http://10.0.2.2:8080/").get()
-val releaseApiBaseUrl = project.providers.gradleProperty("TAKO_API_BASE_URL").orElse("").get()
+val defaultApiBaseUrl = "https://tako.lagoshost.com.br/"
+val debugApiBaseUrl = project.providers.gradleProperty("TAKO_API_BASE_URL").orElse(defaultApiBaseUrl).get()
+val releaseApiBaseUrl = project.providers.gradleProperty("TAKO_API_BASE_URL").orElse(defaultApiBaseUrl).get()
 
 android {
     namespace = "com.tako.app"
@@ -53,5 +54,6 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7")
     implementation("io.ktor:ktor-client-core:3.0.3")
     implementation("io.ktor:ktor-client-okhttp:3.0.3")
+    implementation("io.ktor:ktor-client-websockets:3.0.3")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

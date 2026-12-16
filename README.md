@@ -30,7 +30,7 @@ docker compose up --build
 
 O serviço `backend/` mantém a API PostgreSQL de autenticação anterior e **não implementa** as rotas `/v1/register`, `/v1/channels` e `/v1/communities` descritas na documentação da branch `arena/59dc2469-tako`. Para executar o app com cadastro/comunidades/conversas integrados, a URL configurada precisa apontar para uma instância daquela API completa. O serviço documentado deve ser executado/deployado separadamente; esta branch ainda não inclui essa API nem uma URL pública hospedada. O `GET /healthz` valida somente a API PostgreSQL atual.
 
-Configure `TAKO_API_BASE_URL` para a origem (sem `/v1`) da API completa descrita na outra branch. O padrão atual `http://10.0.2.2:8080/` é apenas o endereço local do emulador; a API PostgreSQL desta branch não atende todas as rotas que o app consome. Em aparelho físico, use host acessível pelo aparelho. Para release, configure `-PTAKO_API_BASE_URL=https://seu-dominio` e use uma API atrás de HTTPS. Não configure senhas/chaves no Gradle ou no APK.
+O app aponta por padrão para `https://tako.lagoshost.com.br/`. Para trocar o ambiente, configure `TAKO_API_BASE_URL` com a origem da API, sem `/v1`. O WebSocket de cada canal usa `wss://tako.lagoshost.com.br/v1/channels/{id}/live`; o cliente envia o token no primeiro frame JSON conforme o contrato. As telas atualizam mensagens novas por eventos WebSocket e recarregam o histórico. Não configure senhas/chaves no Gradle ou no APK.
 
 ## Dados e segurança
 

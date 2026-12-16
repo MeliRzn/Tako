@@ -32,12 +32,16 @@ import com.tako.app.data.remote.ChatMessage
 import com.tako.app.data.remote.CommunityApi
 import com.tako.app.data.remote.CommunityItem
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
+import org.json.JSONObject
 
 @Composable
 fun CommunitiesScreen(api: CommunityApi, token: String) {
     val scope = rememberCoroutineScope()
     var list by remember { mutableStateOf<List<CommunityItem>>(emptyList()) }
     var name by rememberSaveable { mutableStateOf("") }
+    var invite by rememberSaveable { mutableStateOf("") }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     suspend fun reload() {
@@ -60,6 +64,17 @@ fun CommunitiesScreen(api: CommunityApi, token: String) {
                 }
             }, enabled = name.isNotBlank()) { Text("Criar") }
         }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(value = invite, onValueChange = { invite = it.take(80) }, label = { Text("Código de convite") }, modifier = Modifier.weight(1f), singleLine = true)
+            Button(onClick = {
+                val code = invite.trim()
+                if (code.isNotEmpty()) scope.launch {
+                    runCatching { api.joinCommunity(token, code) }
+                        .onSuccess { invite = ""; reload() }
+                        .onFailure { error = it.message ?: "Convite inválido." }
+                }
+            }, enabled = invite.isNotBlank()) { Text("Entrar") }
+        }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         if (loading) CircularProgressIndicator()
         else if (list.isEmpty()) Text("Você ainda não participa de comunidades.", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -81,6 +96,7 @@ fun ConversationsScreen(api: CommunityApi, token: String) {
     var selected by remember { mutableStateOf<ChannelItem?>(null) }
     var messages by remember { mutableStateOf<List<ChatMessage>>(emptyList()) }
     var draft by rememberSaveable { mutableStateOf("") }
+    var newChannelName by rememberSaveable { mutableStateOf("") }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     suspend fun refreshChannels() {
@@ -94,9 +110,32 @@ fun ConversationsScreen(api: CommunityApi, token: String) {
             .onFailure { error = it.message ?: "Não foi possível carregar mensagens." }
     }
     LaunchedEffect(token) { refreshChannels() }
+    LaunchedEffect(token, selected?.id) {
+        val activeChannel = selected ?: return@LaunchedEffect
+        while (true) {
+            runCatching {
+                api.liveEvents(token, activeChannel.id).collect { raw ->
+                    val type = runCatching { JSONObject(raw).optString("type") }.getOrDefault("")
+                    if (type == "message") refreshMessages(activeChannel)
+                }
+            }
+            delay(2_000)
+        }
+    }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (selected == null) {
-            Text("Conversas", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text("Conversas e canais", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(value = newChannelName, onValueChange = { newChannelName = it.take(48) }, label = { Text("Novo canal público") }, modifier = Modifier.weight(1f), singleLine = true)
+                Button(onClick = {
+                    val channelName = newChannelName.trim()
+                    if (channelName.isNotEmpty()) scope.launch {
+                        runCatching { api.createChannel(token, channelName, "conversa") }
+                            .onSuccess { newChannelName = ""; refreshChannels() }
+                            .onFailure { error = it.message ?: "Não foi possível criar canal." }
+                    }
+                }, enabled = newChannelName.isNotBlank()) { Text("Criar") }
+            }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             if (loading) CircularProgressIndicator()
             else if (channels.isEmpty()) Text("Nenhum canal ou conversa disponível na API.", color = MaterialTheme.colorScheme.onSurfaceVariant)
