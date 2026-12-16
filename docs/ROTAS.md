@@ -90,7 +90,7 @@ Método e rota | Autorização | Corpo ou consulta | Sucesso | Função
 Método e rota | Autorização | Corpo ou consulta | Sucesso | Função
 ---|---|---|---|---
 `GET /v1/channels/{id}/messages` | Bearer | query: after wait | 200 Message[] | Até 100 em ordem crescente. wait=1 espera até 20 s
-`POST /v1/channels/{id}/messages` | Bearer | text? reply_to? attachment? sticker? options? | 201 Message | Texto, figurinha ou anexo. Para enquetes inclua texto e opções
+`POST /v1/channels/{id}/messages` | Bearer | text? reply_to? attachment? sticker? options? kind? duration_ms? | 201 Message | Texto, figurinha ou anexo. Para enquetes inclua texto e opções
 `GET /v1/channels/{id}/search` | Bearer | query: q pinned starred | 200 Message[] | Até 100 recentes. Use 1 nos filtros ativos
 `PATCH /v1/channels/{id}/messages/{number}` | Bearer | text | 200 Message | Editar texto próprio
 `DELETE /v1/channels/{id}/messages/{number}` | Bearer | — | 200 Message | Remover conteúdo mantendo o ID
@@ -154,3 +154,14 @@ Método e rota | Autorização | Corpo ou consulta | Sucesso | Função
 `POST /v1/calls/{call}/decline` | Bearer | — | 200 Call | Recusar
 `POST /v1/calls/{call}/end` | Bearer | — | 200 Call | Cancelar ou desligar
 `POST /v1/calls/{call}/meeting` | Bearer | — | 200 {url, room, token, expires_at} | Obter token LiveKit para ligação aceita
+
+## Seguidores e relacionamentos
+
+Método e rota | Autorização | Corpo ou consulta | Sucesso | Função
+---|---|---|---|---
+`GET /v1/users/{user}/relationship` | Bearer | — | 200 {following, follows_you, friends} | Consultar vínculo sem alterar amizade
+`PUT /v1/users/{user}/follow` | Bearer | — | 200 {following, follows_you, friends} | Seguir uma conta
+`DELETE /v1/users/{user}/follow` | Bearer | — | 200 {following, follows_you, friends} | Deixar de seguir
+`DELETE /v1/me/followers/{user}` | Bearer | — | 200 {following, follows_you, friends} | Remover um seguidor
+`GET /v1/users/{user}/followers` | Bearer | query: offset | 200 User[] | Seguidores em páginas de 50
+`GET /v1/users/{user}/following` | Bearer | query: offset | 200 User[] | Seguindo em páginas de 50

@@ -85,6 +85,7 @@ func TestSpace(t *testing.T) {
 	}
 }
 func TestLegacyMigration(t *testing.T) {
+	t.Setenv("TAKO_DATA_KEY", "")
 	url := os.Getenv("TAKO_TEST_DATABASE_URL")
 	if url == "" {
 		t.Skip("Requires isolated Postgres")
@@ -120,5 +121,21 @@ func TestLegacyMigration(t *testing.T) {
 	again, _, err := postgres(db)
 	if err != nil || len(again.History["geral"]) != 2 {
 		t.Fatal("reload", err)
+	}
+	t.Setenv("TAKO_DATA_KEY", strings.Repeat("ab", 32))
+	if _, _, err = postgres(db); err != nil {
+		t.Fatal(err)
+	}
+	var encrypted []byte
+	if err = db.QueryRow(`SELECT payload FROM tako_messages WHERE id='geral' AND seq=1`).Scan(&encrypted); err != nil || !strings.HasPrefix(string(encrypted), marker) {
+		t.Fatal("encrypted migration", err)
+	}
+	restored, _, err := postgres(db)
+	if err != nil || restored.History["geral"][0].Text != "antes" {
+		t.Fatal("decrypt", err)
+	}
+	t.Setenv("TAKO_DATA_KEY", strings.Repeat("cd", 32))
+	if _, _, err = postgres(db); err == nil {
+		t.Fatal("wrong key accepted")
 	}
 }

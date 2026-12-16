@@ -86,6 +86,8 @@ func (s *server) extra(r *http.Request, u guest, in input) (int, any) {
 		if id == other {
 			return 400, "Usuário inválido"
 		}
+		s.setFollow(id, other, false)
+		s.setFollow(other, id, false)
 		s.Blocks[id+other] = true
 		delete(s.Requests, id+other)
 		delete(s.Requests, other+id)

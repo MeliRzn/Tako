@@ -1,20 +1,23 @@
 package main
 
 import (
+	"bytes"
 	"crypto/rand"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 type attachment struct {
-	Cloud   bool   `json:"cloud,omitempty"`
-	Owner   string `json:"owner"`
-	Channel string `json:"channel"`
-	Type    string `json:"type"`
-	Size    int    `json:"size"`
+	Encrypted bool   `json:"encrypted,omitempty"`
+	Cloud     bool   `json:"cloud,omitempty"`
+	Owner     string `json:"owner"`
+	Channel   string `json:"channel"`
+	Type      string `json:"type"`
+	Size      int    `json:"size"`
 }
 
 func (s *server) files(w http.ResponseWriter, r *http.Request) {
@@ -37,6 +40,19 @@ func (s *server) files(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.Unlock()
+		if a.Encrypted {
+			data, err := readPrivateFile(id, a)
+			if err != nil {
+				fail(w, 503, "Anexo indisponível")
+				return
+			}
+			w.Header().Set("Cache-Control", "private, no-store")
+			w.Header().Set("Content-Disposition", "attachment")
+			w.Header().Set("X-Content-Type-Options", "nosniff")
+			w.Header().Set("Content-Type", a.Type)
+			http.ServeContent(w, r, id, time.Time{}, bytes.NewReader(data))
+			return
+		}
 		w.Header().Set("Content-Disposition", "attachment")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Cache-Control", "private, no-store")
@@ -58,13 +74,14 @@ func (s *server) files(w http.ResponseWriter, r *http.Request) {
 		fail(w, 429, "Aguarde um minuto")
 		return
 	}
+	encrypt := len(s.Rooms[cid].Pair) > 0 && os.Getenv("TAKO_DATA_KEY") != ""
 	s.Unlock()
 	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 8<<20))
 	if err != nil || len(raw) == 0 {
 		fail(w, 413, "Envie de 1 byte a 8 MiB")
 		return
 	}
-	kind := http.DetectContentType(raw)
+	kind := mediaType(raw, r.Header.Get("Content-Type"))
 	if !strings.HasPrefix(kind, "audio/") && !strings.HasPrefix(kind, "video/") && !strings.HasPrefix(kind, "image/") && kind != "application/pdf" {
 		fail(w, 415, "Formato não suportado")
 		return
@@ -72,6 +89,14 @@ func (s *server) files(w http.ResponseWriter, r *http.Request) {
 	id := rand.Text()
 	path := filepath.Join(dir, id)
 	cloud := os.Getenv("S3_ENDPOINT") != ""
+	size := len(raw)
+	if encrypt {
+		raw, err = protect(raw, "file:"+id)
+		if err != nil {
+			fail(w, 503, "Falha no armazenamento")
+			return
+		}
+	}
 	if saveMedia(r.Context(), cloud, path, id, raw) != nil {
 		cleanupMedia(cloud, path, id)
 		fail(w, 503, "Falha no armazenamento")
@@ -84,7 +109,7 @@ func (s *server) files(w http.ResponseWriter, r *http.Request) {
 		fail(w, 403, "Sem permissão")
 		return
 	}
-	a := attachment{cloud, u.ID, cid, kind, len(raw)}
+	a := attachment{encrypt, cloud, u.ID, cid, kind, size}
 	s.Uploads[id] = a
 	if !s.persist() {
 		delete(s.Uploads, id)

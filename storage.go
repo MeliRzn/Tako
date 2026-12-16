@@ -9,6 +9,9 @@ import (
 )
 
 func storage() (*state, func([]byte) error) {
+	if _, err := dataCipher(); err != nil {
+		log.Fatal(err)
+	}
 	data := fresh()
 	var raw []byte
 	var save func([]byte) error
@@ -30,6 +33,10 @@ func storage() (*state, func([]byte) error) {
 			log.Fatal(err)
 		}
 		save = func(b []byte) error {
+			b, err := protect(b, "state")
+			if err != nil {
+				return err
+			}
 			if err := os.WriteFile(path+".tmp", b, 0600); err != nil {
 				return err
 			}
@@ -37,8 +44,17 @@ func storage() (*state, func([]byte) error) {
 		}
 	}
 	if raw != nil {
-		if err := json.Unmarshal(raw, data); err != nil {
+		plain, err := reveal(raw, "state")
+		if err != nil {
 			log.Fatal(err)
+		}
+		if err := json.Unmarshal(plain, data); err != nil {
+			log.Fatal(err)
+		}
+		if os.Getenv("TAKO_DATA_KEY") != "" && len(plain) == len(raw) {
+			if err = save(plain); err != nil {
+				log.Fatal(err)
+			}
 		}
 	}
 	return data, save

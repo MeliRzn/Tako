@@ -26,6 +26,18 @@
           "name": {
             "type": "string"
           },
+          "followers_count": {
+            "type": "integer"
+          },
+          "following_count": {
+            "type": "integer"
+          },
+          "founder": {
+            "type": "boolean"
+          },
+          "verified": {
+            "type": "boolean"
+          },
           "handle": {
             "type": "string"
           },
@@ -166,6 +178,20 @@
         "properties": {
           "id": {
             "type": "integer"
+          },
+          "voice": {
+            "type": "object",
+            "properties": {
+              "duration_ms": {
+                "type": "integer"
+              },
+              "type": {
+                "type": "string"
+              },
+              "size": {
+                "type": "integer"
+              }
+            }
           },
           "text": {
             "type": "string"
@@ -3494,6 +3520,12 @@
                     "items": {
                       "type": "string"
                     }
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "duration_ms": {
+                    "type": "integer"
                   }
                 },
                 "anyOf": [
@@ -4270,6 +4302,9 @@
                           "type": "string"
                         },
                         "cloud": {
+                          "type": "boolean"
+                        },
+                        "encrypted": {
                           "type": "boolean"
                         }
                       }
@@ -5624,6 +5659,314 @@
                       "type": "string",
                       "format": "date-time"
                     }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro da API. Consulte a tabela de códigos do guia.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/users/{user}/relationship": {
+      "get": {
+        "tags": [
+          "Seguidores e relacionamentos"
+        ],
+        "summary": "Consultar vínculo sem alterar amizade",
+        "operationId": "getV1UsersUserRelationship",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Consultar vínculo sem alterar amizade",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "following": {
+                      "type": "boolean"
+                    },
+                    "follows_you": {
+                      "type": "boolean"
+                    },
+                    "friends": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro da API. Consulte a tabela de códigos do guia.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/users/{user}/follow": {
+      "put": {
+        "tags": [
+          "Seguidores e relacionamentos"
+        ],
+        "summary": "Seguir uma conta",
+        "operationId": "putV1UsersUserFollow",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Seguir uma conta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "following": {
+                      "type": "boolean"
+                    },
+                    "follows_you": {
+                      "type": "boolean"
+                    },
+                    "friends": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro da API. Consulte a tabela de códigos do guia.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Seguidores e relacionamentos"
+        ],
+        "summary": "Deixar de seguir",
+        "operationId": "deleteV1UsersUserFollow",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deixar de seguir",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "following": {
+                      "type": "boolean"
+                    },
+                    "follows_you": {
+                      "type": "boolean"
+                    },
+                    "friends": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro da API. Consulte a tabela de códigos do guia.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/followers/{user}": {
+      "delete": {
+        "tags": [
+          "Seguidores e relacionamentos"
+        ],
+        "summary": "Remover um seguidor",
+        "operationId": "deleteV1MeFollowersUser",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Remover um seguidor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "following": {
+                      "type": "boolean"
+                    },
+                    "follows_you": {
+                      "type": "boolean"
+                    },
+                    "friends": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro da API. Consulte a tabela de códigos do guia.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/users/{user}/followers": {
+      "get": {
+        "tags": [
+          "Seguidores e relacionamentos"
+        ],
+        "summary": "Seguidores em páginas de 50",
+        "operationId": "getV1UsersUserFollowers",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Seguidores em páginas de 50",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/User"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro da API. Consulte a tabela de códigos do guia.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/users/{user}/following": {
+      "get": {
+        "tags": [
+          "Seguidores e relacionamentos"
+        ],
+        "summary": "Seguindo em páginas de 50",
+        "operationId": "getV1UsersUserFollowing",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Seguindo em páginas de 50",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/User"
                   }
                 }
               }

@@ -20,6 +20,8 @@ Este é o manual do servidor e do aplicativo. A referência completa está no fi
 | `PUBLIC_URL` | Origem HTTPS pública, sem caminho, como `https://tako.lagoshost.com.br`. Habilita os botões nos e-mails. |
 | `TRUSTED_PROXY_IP` | IP exato do proxy visto pela API. Apenas esse IP pode informar `X-Real-IP`; deixe vazio sem proxy. |
 | `SMTP_ADDR`, `SMTP_FROM`, `SMTP_USER`, `SMTP_PASSWORD` | `host:587`, remetente, usuário e senha. Envio assíncrono com STARTTLS na porta 587 ou TLS implícito na 465, exigindo certificado válido. Sem endereço ou remetente válidos, envio retorna 503. |
+| `TAKO_FOUNDERS` | IDs permanentes dos fundadores separados por vírgula, sem privilégios de administração. |
+| `TAKO_DATA_KEY` | Chave AES-256 em hexadecimal (64 dígitos), guardada fora do Git e do app. Veja a migração abaixo. |
 | `TAKO_ADMINS` | IDs de contas administradoras, separados por vírgulas. Não use nomes ou e-mails. |
 | `LIVEKIT_URL`, `LIVEKIT_KEY`, `LIVEKIT_SECRET` | URL pública WSS, chave de API e segredo de pelo menos 32 bytes do projeto LiveKit. |
 | `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` | Endpoint sem bucket ou parâmetros, região (padrão `us-east-1`), bucket privado existente e par de acesso. |
@@ -133,6 +135,30 @@ Com SMTP e `PUBLIC_URL` configurados, a confirmação de cadastro, o vínculo e 
 | DMs | `POST /v1/dm/{user}` retorna canal existente (200) ou novo (201). `POST /v1/groups` com `{"name":"Equipe","participants":["U2","U3"]}` cria conversa de 3–10 pessoas. Não inclua o autor. Demais participantes precisam ser amigos do autor; não pode haver bloqueio entre pares. O grupo é fixo. |
 | Comunidades | `POST /v1/communities` com `name`. Convites de uso único: `POST /v1/communities/{group}/invites` → `code`, depois `POST /v1/join/{code}`. `roles` associa IDs a cargos. |
 | Canais | `GET /v1/channels` inclui DMs (`participants`), canais de comunidade (`community`) e públicos. `POST /v1/channels` com `name` (1–48), `mood` (1–20), `category` opcional (64 bytes), `community` e `minimum` opcionais. Sem comunidade é público. Não presuma ordem nas listagens. |
+
+### Seguir, amizade e selos
+
+`PUT /v1/users/{user}/follow` segue uma conta sem solicitar amizade. `DELETE` no mesmo caminho desfaz. `DELETE /v1/me/followers/{user}` remove alguém da sua lista. Contas registradas apenas. Seguir não abre a DM, não autoriza chamadas e não exige reciprocidade. Amizade continua sendo um pedido aceito pelas duas pessoas e não cria follows. Bloquear desfaz os dois tipos de relação. Um novo follow gera aviso `follow`.
+
+`GET /v1/users/{user}/relationship` responde `{"following":true,"follows_you":false,"friends":false}`. Para listar, use `/v1/users/{user}/followers?offset=0` ou `/following?offset=0`, avance de 50 em 50. Não aparecem perfis bloqueados. Não há aprovação para seguir contas privadas nesta versão.
+
+O objeto de perfil traz `followers_count`, `following_count`, `verified` e `founder`. O primeiro selo é de alcance, não verificação de identidade ou e-mail: ativo com **100.000 seguidores atuais** ou mais, removido abaixo da meta. Fundador depende só de `TAKO_FOUNDERS`. Os dois podem coexistir. Não aceite esses campos em edições. Renderize os ícones no app conforme os booleanos, usando o perfil atualizado por ID, não a cópia histórica do autor. O backend não inclui as artes dos selos.
+
+### Gravação de voz no aplicativo
+
+O app pede acesso ao microfone e grava localmente. Prefira M4A/AAC (`audio/mp4` com marca M4A/mp4), Ogg Opus (`audio/ogg`) ou WebM Opus (`audio/webm`). Envie bytes em `POST /v1/channels/{id}/files` com o tipo correto, até 8 MiB. Use o ID do arquivo retornado em `POST /v1/channels/{id}/messages`:
+
+```json
+{"kind":"voice","duration_ms":4200,"attachment":"ID_DO_AUDIO"}
+```
+
+A resposta e os eventos contêm `attachment` e `voice` com `duration_ms`, `type` e `size`. A duração declarada pelo cliente deve estar entre 1 e 600000 ms. O servidor identifica o contêiner por assinatura; não valida o áudio completo, não mede a duração real nem transcodifica. Não combine com enquetes ou stickers. Para reprodução use `GET /v1/files/{file}` com Bearer e um player nativo. Não exponha o token em URLs.
+
+### Privacidade e criptografia
+
+HTTPS/WSS protege o transporte. DMs individuais e em grupo restringem acesso aos participantes; não há criptografia ponta a ponta. O servidor acessa o conteúdo para processamento e busca. Sem `TAKO_DATA_KEY`, não há criptografia adicional em repouso. Para ativar, **pare escritas e faça backup antes da primeira ativação**. Gere uma única chave aleatória de 32 bytes em hex e mantenha uma cópia protegida fora da VM. Não a altere ou remova sem migração: perder a chave impede ler os dados. Não use versões antigas após ativação.
+
+Com a chave, o PostgreSQL converte os registros de mensagens existentes na inicialização e cifra os novos com AES-256-GCM, vinculando canal e ID. Dados sociais e metadados do PostgreSQL ficam fora dessa camada. No modo local o arquivo `tako.json` inteiro passa a conter bytes cifrados. **Novos** anexos de DMs, inclusive voz, são cifrados antes de ir ao disco ou S3; arquivos antigos e backups anteriores não são recifrados. Configure proteção separada dos backups. O limite prático de escala continua sendo o carregamento integral do estado; o selo de 100 mil não implica teste de capacidade.
 
 ### Mensagens privadas no aplicativo
 
@@ -440,7 +466,7 @@ Método e rota | Autorização | Corpo ou consulta | Sucesso | Função
 Método e rota | Autorização | Corpo ou consulta | Sucesso | Função
 ---|---|---|---|---
 `GET /v1/channels/{id}/messages` | Bearer | query: after wait | 200 Message[] | Até 100 em ordem crescente. wait=1 espera até 20 s
-`POST /v1/channels/{id}/messages` | Bearer | text? reply_to? attachment? sticker? options? | 201 Message | Texto, figurinha ou anexo. Para enquetes inclua texto e opções
+`POST /v1/channels/{id}/messages` | Bearer | text? reply_to? attachment? sticker? options? kind? duration_ms? | 201 Message | Texto, figurinha ou anexo. Para enquetes inclua texto e opções
 `GET /v1/channels/{id}/search` | Bearer | query: q pinned starred | 200 Message[] | Até 100 recentes. Use 1 nos filtros ativos
 `PATCH /v1/channels/{id}/messages/{number}` | Bearer | text | 200 Message | Editar texto próprio
 `DELETE /v1/channels/{id}/messages/{number}` | Bearer | — | 200 Message | Remover conteúdo mantendo o ID
@@ -504,3 +530,14 @@ Método e rota | Autorização | Corpo ou consulta | Sucesso | Função
 `POST /v1/calls/{call}/decline` | Bearer | — | 200 Call | Recusar
 `POST /v1/calls/{call}/end` | Bearer | — | 200 Call | Cancelar ou desligar
 `POST /v1/calls/{call}/meeting` | Bearer | — | 200 {url, room, token, expires_at} | Obter token LiveKit para ligação aceita
+
+### Seguidores e relacionamentos
+
+Método e rota | Autorização | Corpo ou consulta | Sucesso | Função
+---|---|---|---|---
+`GET /v1/users/{user}/relationship` | Bearer | — | 200 {following, follows_you, friends} | Consultar vínculo sem alterar amizade
+`PUT /v1/users/{user}/follow` | Bearer | — | 200 {following, follows_you, friends} | Seguir uma conta
+`DELETE /v1/users/{user}/follow` | Bearer | — | 200 {following, follows_you, friends} | Deixar de seguir
+`DELETE /v1/me/followers/{user}` | Bearer | — | 200 {following, follows_you, friends} | Remover um seguidor
+`GET /v1/users/{user}/followers` | Bearer | query: offset | 200 User[] | Seguidores em páginas de 50
+`GET /v1/users/{user}/following` | Bearer | query: offset | 200 User[] | Seguindo em páginas de 50

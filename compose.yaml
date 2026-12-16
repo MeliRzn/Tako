@@ -27,6 +27,8 @@ services:
     environment:
       METRICS_ADDR: ":9091"
       REDIS_ADDR: redis:6379
+      TAKO_FOUNDERS: ${TAKO_FOUNDERS:-}
+      TAKO_DATA_KEY: ${TAKO_DATA_KEY:-}
       TAKO_ADMINS: ${TAKO_ADMINS:-}
       LIVEKIT_URL: ${LIVEKIT_URL:-}
       LIVEKIT_KEY: ${LIVEKIT_KEY:-}

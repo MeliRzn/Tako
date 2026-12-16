@@ -8,7 +8,7 @@ def arr(t):return {'type':'array','items':t}
 def mapping(t):return {'type':'object','additionalProperties':t}
 def ref(k):return {'$ref':'#/components/schemas/'+k}
 U=ref('User');M=ref('Message');C=ref('Channel');G=ref('Community');A=ref('Session');R=arr(ref('Record'));OK=obj(ok=B);AC=obj(accepted=B)
-schemas=dict(User=obj(id=S,name=S,handle=S,created_at=D,website=S,accent=S,pronouns=S,bio=S,avatar=S,banner=S,status=S),Session=obj(user=U,token=S,refresh_token=S,device_id=S,expires_at=D),Community=obj(id=S,name=S,roles=mapping(S)),Channel=obj(id=S,name=S,mood=S,category=S,minimum=S,community=S,participants=arr(S)),Message=obj(id=I,text=S,author=U,sent_at=D,edited_at=D,deleted=B,pinned=B,reply_to=I,attachment=S,sticker=S,reactions=mapping(arr(S)),poll=obj(options=arr(S),votes=mapping(I),closed=B)),Record=obj(actor=S,community=S,target=S,action=S,at=D),Notice=obj(id=S,recipient=S,kind=S,**{'from':S},channel=S,message=I,at=D),Error=obj(error=S))
+schemas=dict(User=obj(id=S,name=S,followers_count=I,following_count=I,founder=B,verified=B,handle=S,created_at=D,website=S,accent=S,pronouns=S,bio=S,avatar=S,banner=S,status=S),Session=obj(user=U,token=S,refresh_token=S,device_id=S,expires_at=D),Community=obj(id=S,name=S,roles=mapping(S)),Channel=obj(id=S,name=S,mood=S,category=S,minimum=S,community=S,participants=arr(S)),Message=obj(id=I,voice=obj(duration_ms=I,type=S,size=I),text=S,author=U,sent_at=D,edited_at=D,deleted=B,pinned=B,reply_to=I,attachment=S,sticker=S,reactions=mapping(arr(S)),poll=obj(options=arr(S),votes=mapping(I),closed=B)),Record=obj(actor=S,community=S,target=S,action=S,at=D),Notice=obj(id=S,recipient=S,kind=S,**{'from':S},channel=S,message=I,at=D),Error=obj(error=S))
 for k,fields in dict(User='id name',Session='token refresh_token expires_at user device_id',Message='id text author sent_at',Channel='id name mood',Community='id name roles',Error='error').items():schemas[k]['required']=fields.split()
 schemas['Community']['properties']['custom']=mapping(obj(name=S,base=S,color=S))
 paths={};doc={'openapi':'3.0.3','info':{'title':'Tako API','version':'1.0.0','description':'API HTTP v1. Consulte INTEGRACAO.md para WebSocket, autenticação e sincronização.'},'servers':[{'url':'/'}],'security':[{'bearer':[]}],'components':{'schemas':schemas,'securitySchemes':{'bearer':{'type':'http','scheme':'bearer'}}},'paths':paths}
@@ -26,13 +26,13 @@ def typ(t):
 def add(method,path,title,result= B,fields='',status=200,public=False,query='',extra=None):
  url=path if path.startswith('/') else '/v1/'+path
  args=[{'in':'path','name':x,'required':True,'schema':I if x=='number' else S} for x in re.findall(r'{(\w+)}',url)]
- for x in query.split():args.append({'in':'query','name':x,'schema':I if x=='after' else S})
+ for x in query.split():args.append({'in':'query','name':x,'schema':I if x in ('after','offset') else S})
  op={'tags':[tag],'summary':title,'operationId':method.lower()+''.join(x.title() for x in re.findall('[a-zA-Z0-9]+',url)),'parameters':args,'responses':{}}
  if public:op['security']=[]
  if fields:
   if fields=='binary':body=F;mime='application/octet-stream'
   else:
-   keys=[k.rstrip('?') for k in fields.split()];required=[k for k in fields.split() if not k.endswith('?')];mime='application/json';body=obj(**{k:I if k in ('reply_to','through','choice') else arr(S) if k in ('participants','options') else S for k in keys})
+   keys=[k.rstrip('?') for k in fields.split()];required=[k for k in fields.split() if not k.endswith('?')];mime='application/json';body=obj(**{k:I if k in ('reply_to','through','choice','duration_ms','offset') else arr(S) if k in ('participants','options') else S for k in keys})
    if required:body['required']=required
    if path=='login':body['anyOf']=[{'required':['email']},{'required':['handle']}]
    if path.endswith('/messages'):body['anyOf']=[{'required':[x]} for x in ('text','sticker','attachment')]
@@ -88,12 +88,12 @@ section('Canais e atividades');c='channels/{id}/';m=c+'messages/{number}'
 add('GET','channels','Canais acessíveis e DMs',arr(C));add('POST','channels','Criar canal público ou de comunidade',C,'name mood community? category? minimum?',201)
 add('GET','pulse','Mensagens nos últimos 15 minutos por canal',mapping(I));add('GET','inbox','Não lidas por canal',mapping(I));add('GET','notifications','Últimos 100 avisos',arr(ref('Notice')));add('DELETE','notifications/{notice}','Dispensar aviso');add('POST',c+'read','Avançar cursor de leitura',I,'through');add('PUT',c+'mute','Silenciar avisos');add('DELETE',c+'mute','Reativar avisos')
 section('Chat e mídia')
-add('GET',c+'messages','Até 100 em ordem crescente. wait=1 espera até 20 s',arr(M),query='after wait');add('POST',c+'messages','Texto, figurinha ou anexo. Para enquetes inclua texto e opções',M,'text? reply_to? attachment? sticker? options?',201)
+add('GET',c+'messages','Até 100 em ordem crescente. wait=1 espera até 20 s',arr(M),query='after wait');add('POST',c+'messages','Texto, figurinha ou anexo. Para enquetes inclua texto e opções',M,'text? reply_to? attachment? sticker? options? kind? duration_ms?',201)
 add('GET',c+'search','Até 100 recentes. Use 1 nos filtros ativos',arr(M),query='q pinned starred');add('PATCH',m,'Editar texto próprio',M,'text');add('DELETE',m,'Remover conteúdo mantendo o ID',M);add('POST',m+'/reactions','Alternar reação',M,'emoji')
 for p,t,res in [('pin','fixação',M),('star','favorito privado',B)]:
  for method,v in [('PUT','Adicionar'),('DELETE','Remover')]:add(method,m+'/'+p,v+' '+t,res)
 add('GET',m+'/thread','Raiz e respostas descendentes, até 100',arr(M),query='after');add('PUT',m+'/vote','Votar ou trocar voto público, índice a partir de 0',M,'choice');add('DELETE',m+'/vote','Retirar voto',M);add('PUT',m+'/close','Autor encerra enquete',M)
-add('POST',c+'files','Enviar bytes crus, até 8 MiB',obj(id=S,file=obj(channel=S,owner=S,size=I,type=S,cloud=B)),'binary',201);add('GET','files/{file}','Baixar arquivo do canal',F);add('GET',c+'live','WebSocket: envie token no primeiro frame em 8 s',None,status=101,public=True)
+add('POST',c+'files','Enviar bytes crus, até 8 MiB',obj(id=S,file=obj(channel=S,owner=S,size=I,type=S,cloud=B,encrypted=B)),'binary',201);add('GET','files/{file}','Baixar arquivo do canal',F);add('GET',c+'live','WebSocket: envie token no primeiro frame em 8 s',None,status=101,public=True)
 section('Integrações e administração')
 add('POST',c+'meeting','Obter autorização de entrada LiveKit para o canal',obj(url=S,room=S,token=S,expires_at=D))
 add('POST',g+'roles','Dono cria cargo com cor hexadecimal e nível base',obj(id=S,role=obj(name=S,base=S,color=S)),'name base color',201)
@@ -123,6 +123,13 @@ add('GET','calls','Histórico recente; active=1 filtra ligações em curso ou ch
 add('GET','calls/{call}','Consultar ligação',ref('Call'))
 for action,title in [('accept','Atender'),('decline','Recusar'),('end','Cancelar ou desligar')]:add('POST','calls/{call}/'+action,title,ref('Call'))
 add('POST','calls/{call}/meeting','Obter token LiveKit para ligação aceita',obj(url=S,room=S,token=S,expires_at=D))
+section('Seguidores e relacionamentos')
+relationship=obj(following=B,follows_you=B,friends=B)
+add('GET','users/{user}/relationship','Consultar vínculo sem alterar amizade',relationship)
+add('PUT','users/{user}/follow','Seguir uma conta',relationship)
+add('DELETE','users/{user}/follow','Deixar de seguir',relationship)
+add('DELETE','me/followers/{user}','Remover um seguidor',relationship)
+for path,title in [('followers','Seguidores'),('following','Seguindo')]:add('GET','users/{user}/'+path,title+' em páginas de 50',arr(U),query='offset')
 (out/'openapi.json').write_text(json.dumps(doc,indent=2,ensure_ascii=False)+'\n');(out/'ROTAS.md').write_text('\n'.join(lines)+'\n')
 # README is the source of the integration manual, including the inline route index.
 readme=out.parent/'README.md'

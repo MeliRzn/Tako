@@ -41,6 +41,7 @@ type group struct {
 	Roles  map[string]string     `json:"roles"`
 }
 type message struct {
+	Voice      *voiceNote          `json:"voice,omitempty"`
 	Poll       *poll               `json:"poll,omitempty"`
 	Edited     *time.Time          `json:"edited_at,omitempty"`
 	Deleted    bool                `json:"deleted,omitempty"`
@@ -80,6 +81,7 @@ func (s *server) allowed(id, user string) bool {
 }
 
 type input struct {
+	Duration                                                                                                              int `json:"duration_ms"`
 	Kind                                                                                                                  string
 	Base, Color, Token                                                                                                    string
 	Participants, Options                                                                                                 []string
@@ -188,6 +190,9 @@ func (s *server) apply(r *http.Request, u guest, in input) (int, any) {
 	}
 	if other != "" && s.blocked(id, other) && (r.Pattern == "POST /v1/friends/{user}" || r.Pattern == "GET /v1/users/{user}") {
 		return 403, "Contato indisponível"
+	}
+	if strings.HasPrefix(r.Pattern, "GET /v1/users/{user}/") || strings.HasSuffix(r.Pattern, "/follow") || r.Pattern == "DELETE /v1/me/followers/{user}" {
+		return s.followAction(r, u, target)
 	}
 	if code, result := s.callAction(r, id, in); code != 0 {
 		return code, result
@@ -360,6 +365,14 @@ func (s *server) apply(r *http.Request, u guest, in input) (int, any) {
 			return 403, "Anexo inválido"
 		}
 	}
+	var voice *voiceNote
+	if in.Kind != "" || in.Duration != 0 {
+		a := s.Uploads[in.Attachment]
+		if in.Kind != "voice" || in.Duration < 1 || in.Duration > 600000 || !strings.HasPrefix(a.Type, "audio/") || in.Options != nil || in.Sticker != "" {
+			return 400, "Áudio inválido ou duração acima de 10 minutos"
+		}
+		voice = &voiceNote{in.Duration, a.Type, a.Size}
+	}
 	var survey *poll
 	if in.Options != nil {
 		if text == "" || len(in.Options) < 2 || len(in.Options) > 10 {
@@ -377,7 +390,7 @@ func (s *server) apply(r *http.Request, u guest, in input) (int, any) {
 		}
 		survey = &poll{Options: in.Options, Votes: map[string]int{}}
 	}
-	m := message{Poll: survey, Reply: in.Reply, Attachment: in.Attachment, ID: len(history) + 1, Author: u, Text: text, Sticker: in.Sticker, Sent: time.Now().UTC()}
+	m := message{Voice: voice, Poll: survey, Reply: in.Reply, Attachment: in.Attachment, ID: len(history) + 1, Author: u, Text: text, Sticker: in.Sticker, Sent: time.Now().UTC()}
 	s.History[cid] = append(history, m)
 	s.messageNotices(cid, m)
 	return 201, m
