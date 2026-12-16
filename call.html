@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="pt-BR">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  /><title>Tako • Voz</title>
+  <style>
+    body {
+      background: #131422;
+      color: #eee;
+      font: 17px system-ui;
+      max-width: 620px;
+      margin: 10vh auto;
+      padding: 20px;
+    }
+    button,
+    input,
+    select {
+      font: inherit;
+      border: none;
+      border-radius: 12px;
+      padding: 12px;
+      margin: 4px;
+      background: #292941;
+      color: white;
+    }
+    button {
+      background: #7854dc;
+      cursor: pointer;
+    }
+    button:disabled {
+      opacity: 0.5;
+    }
+    video {
+      width: 46%;
+      border-radius: 16px;
+    }
+    h1 {
+      color: #bfabff;
+    }
+  </style>
+  <h1>Tako / Voz</h1>
+  <p>Entre no Geral em dois dispositivos. Apenas um precisa ligar.</p>
+  <input id="nick" placeholder="Seu nome" /><button id="join">Entrar</button>
+  <p id="statusText"></p>
+  <select id="people"></select
+  ><button disabled id="dial">Ligar</button
+  ><button id="stopCall">Desligar</button>
+  <p>
+    <label><input type="checkbox" id="cam" /> Usar câmera</label>
+  </p>
+  <button id="muteMic">Silenciar</button
+  ><button id="share">Compartilhar tela</button
+  ><label
+    >Volume
+    <input id="volume" type="range" min="0" max="1" step="0.05" value="1"
+  /></label>
+  <video muted autoplay playsinline id="localVideo"></video
+  ><video autoplay playsinline id="remoteVideo"></video>
+  <script>
+    let ws,
+      me,
+      pc,
+      other,
+      stream,
+      queue = [];
+    const send = (data) =>
+      ws.send(JSON.stringify({ type: "signal", to: other, data }));
+    let screenTrack;
+    volume.oninput = () => (remoteVideo.volume = Number(volume.value));
+    muteMic.onclick = () => {
+      const mic = stream?.getAudioTracks()[0];
+      if (!mic) return;
+      mic.enabled = !mic.enabled;
+      muteMic.textContent = mic.enabled ? "Silenciar" : "Ativar microfone";
+    };
+    share.onclick = async () => {
+      const sender = pc?.getSenders().find((s) => s.track?.kind === "video");
+      if (!sender) {
+        statusText.textContent = "Inicie a chamada com a câmera ligada.";
+        return;
+      }
+      if (screenTrack) {
+        await restoreCamera();
+        return;
+      }
+      const current = pc;
+      try {
+        const display = await navigator.mediaDevices.getDisplayMedia({
+          video: true,
+        });
+        const track = display.getVideoTracks()[0];
+        if (pc !== current || screenTrack) {
+          track.stop();
+          return;
+        }
+        screenTrack = track;
+        track.onended = restoreCamera;
+        await sender.replaceTrack(track);
+        if (pc === current && screenTrack === track) {
+          localVideo.srcObject = display;
+          share.textContent = "Parar compartilhamento";
+        }
+      } catch (e) {
+        await restoreCamera();
+        statusText.textContent = e.message;
+      }
+    };
+    async function restoreCamera() {
+      const track = screenTrack;
+      if (!track) return;
+      screenTrack = null;
+      track.stop();
+      share.textContent = "Compartilhar tela";
+      const sender = pc?.getSenders().find((s) => s.track === track);
+      localVideo.srcObject = stream;
+      if (sender) await sender.replaceTrack(stream.getVideoTracks()[0]);
+    }
+    function end(notify = true) {
+      screenTrack?.stop();
+      screenTrack = null;
+      share.textContent = "Compartilhar tela";
+      muteMic.textContent = "Silenciar";
+      if (notify && other && ws.readyState === 1) send({ end: true });
+      pc?.close();
+      stream?.getTracks().forEach((t) => t.stop());
+      pc = other = stream = null;
+      queue = [];
+      statusText.textContent = "Sem chamada";
+    }
+    async function start(id) {
+      other = id;
+      const peer = (pc = new RTCPeerConnection());
+      peer.ontrack = (e) => (remoteVideo.srcObject = e.streams[0]);
+      peer.onicecandidate = (e) => {
+        if (e.candidate && pc === peer) send({ ice: e.candidate });
+      };
+      peer.onconnectionstatechange = () => {
+        if (pc === peer) statusText.textContent = peer.connectionState;
+      };
+      const media = await navigator.mediaDevices.getUserMedia({
+        audio: true,
+        video: cam.checked,
+      });
+      if (pc !== peer) {
+        media.getTracks().forEach((t) => t.stop());
+        throw Error("Cancelada");
+      }
+      localVideo.srcObject = stream = media;
+      stream.getTracks().forEach((t) => peer.addTrack(t, stream));
+      statusText.textContent = "Conectando…";
+    }
+    async function receive({ type, data }) {
+      if (type === "presence") {
+        people.replaceChildren(
+          ...Object.keys(data)
+            .filter((id) => id !== me)
+            .map((id) => {
+              let opt = new Option(id, id);
+              fetch("/v1/users/" + id, {
+                headers: { Authorization: "Bearer " + token },
+              })
+                .then((r) => r.json())
+                .then(
+                  (u) => (opt.textContent = u.name + " • " + id.slice(0, 5)),
+                );
+              return opt;
+            }),
+        );
+        dial.disabled = !people.value;
+        if (other && !data[other]) end(false);
+        return;
+      }
+      if (type !== "signal" || !data.payload) return;
+      let { from, payload: d } = data;
+      if (d.sdp?.type === "offer" && !pc) {
+        if (!confirm("Aceitar chamada de " + from + "?")) {
+          ws.send(
+            JSON.stringify({ type: "signal", to: from, data: { end: true } }),
+          );
+          return;
+        }
+        await start(from);
+      }
+      if (!pc || other !== from) return;
+      if (d.end) return end(false);
+      if (d.ice) {
+        if (pc.remoteDescription) await pc.addIceCandidate(d.ice);
+        else queue.push(d.ice);
+      }
+      if (d.sdp) {
+        await pc.setRemoteDescription(d.sdp);
+        for (const ice of queue) await pc.addIceCandidate(ice);
+        queue = [];
+        if (d.sdp.type === "offer") {
+          await pc.setLocalDescription(await pc.createAnswer());
+          send({ sdp: pc.localDescription });
+        }
+      }
+    }
+    let token,
+      chain = Promise.resolve();
+    function error(e) {
+      end();
+      statusText.textContent = e.message;
+    }
+    join.onclick = async () => {
+      try {
+        let r = await fetch("/v1/guests", {
+            method: "POST",
+            body: JSON.stringify({ name: nick.value }),
+          }),
+          a = await r.json();
+        if (!r.ok) throw Error(a.error);
+        token = a.token;
+        me = a.user.id;
+        join.disabled = true;
+        ws = new WebSocket(
+          (location.protocol === "https:" ? "wss://" : "ws://") +
+            location.host +
+            "/v1/channels/geral/live",
+        );
+        ws.onopen = () => {
+          ws.send(JSON.stringify({ token }));
+          statusText.textContent = "Online";
+        };
+        ws.onmessage = (e) =>
+          (chain = chain.then(() => receive(JSON.parse(e.data))).catch(error));
+        ws.onclose = () => {
+          end(false);
+          join.disabled = false;
+          dial.disabled = true;
+          statusText.textContent = "Desconectado";
+        };
+      } catch (e) {
+        error(e);
+      }
+    };
+    dial.onclick = async () => {
+      if (!people.value || pc) return;
+      try {
+        await start(people.value);
+        await pc.setLocalDescription(await pc.createOffer());
+        send({ sdp: pc.localDescription });
+      } catch (e) {
+        error(e);
+      }
+    };
+    stopCall.onclick = () => end();
+  </script>
+</html>

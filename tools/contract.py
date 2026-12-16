@@ -1,0 +1,96 @@
+"""Gerar docs/openapi.json e a referência Markdown: python3 tools/contract.py."""
+from pathlib import Path
+import re,json
+out=Path(__file__).resolve().parents[1]/'docs'
+S={'type':'string'};I={'type':'integer'};B={'type':'boolean'};D={'type':'string','format':'date-time'};F={'type':'string','format':'binary'}
+def obj(**fields):return {'type':'object','properties':fields}
+def arr(t):return {'type':'array','items':t}
+def mapping(t):return {'type':'object','additionalProperties':t}
+def ref(k):return {'$ref':'#/components/schemas/'+k}
+U=ref('User');M=ref('Message');C=ref('Channel');G=ref('Community');A=ref('Session');R=arr(ref('Record'));OK=obj(ok=B);AC=obj(accepted=B)
+schemas=dict(User=obj(id=S,name=S,handle=S,bio=S,avatar=S,banner=S,status=S),Session=obj(user=U,token=S,refresh_token=S,device_id=S,expires_at=D),Community=obj(id=S,name=S,roles=mapping(S)),Channel=obj(id=S,name=S,mood=S,category=S,minimum=S,community=S,participants=arr(S)),Message=obj(id=I,text=S,author=U,sent_at=D,edited_at=D,deleted=B,pinned=B,reply_to=I,attachment=S,sticker=S,reactions=mapping(arr(S)),poll=obj(options=arr(S),votes=mapping(I),closed=B)),Record=obj(actor=S,community=S,target=S,action=S,at=D),Notice=obj(id=S,recipient=S,kind=S,**{'from':S},channel=S,message=I,at=D),Error=obj(error=S))
+for k,fields in dict(User='id name',Session='token refresh_token expires_at user device_id',Message='id text author sent_at',Channel='id name mood',Community='id name roles',Error='error').items():schemas[k]['required']=fields.split()
+schemas['Community']['properties']['custom']=mapping(obj(name=S,base=S,color=S))
+paths={};doc={'openapi':'3.0.3','info':{'title':'Tako API','version':'1.0.0','description':'API HTTP v1. Consulte INTEGRACAO.md para WebSocket, autenticação e sincronização.'},'servers':[{'url':'/'}],'security':[{'bearer':[]}],'components':{'schemas':schemas,'securitySchemes':{'bearer':{'type':'http','scheme':'bearer'}}},'paths':paths}
+lines=['# Referência HTTP do Tako','','Gerada por `python3 tools/contract.py`. `?` indica campo opcional. Corpos JSON, salvo os arquivos. Nomes entre chaves são parâmetros do caminho. Veja os modelos completos em [openapi.json](openapi.json) e os fluxos em [INTEGRACAO.md](INTEGRACAO.md).']
+def section(name):
+ global tag
+ tag=name;lines.extend(['','## '+name,'','Método e rota | Autorização | Corpo ou consulta | Sucesso | Função','---|---|---|---|---'])
+def typ(t):
+ if '$ref' in t:return t['$ref'].split('/')[-1]
+ if t.get('format')=='binary':return 'binário'
+ if 'items' in t:return typ(t['items'])+'[]'
+ if 'properties' in t:return '{'+', '.join(t['properties'])+'}'
+ if 'additionalProperties' in t:return 'mapa de '+typ(t['additionalProperties'])
+ return t['type']
+def add(method,path,title,result= B,fields='',status=200,public=False,query='',extra=None):
+ url=path if path.startswith('/') else '/v1/'+path
+ args=[{'in':'path','name':x,'required':True,'schema':I if x=='number' else S} for x in re.findall(r'{(\w+)}',url)]
+ for x in query.split():args.append({'in':'query','name':x,'schema':I if x=='after' else S})
+ op={'tags':[tag],'summary':title,'operationId':method.lower()+''.join(x.title() for x in re.findall('[a-zA-Z0-9]+',url)),'parameters':args,'responses':{}}
+ if public:op['security']=[]
+ if fields:
+  if fields=='binary':body=F;mime='application/octet-stream'
+  else:
+   keys=[k.rstrip('?') for k in fields.split()];required=[k for k in fields.split() if not k.endswith('?')];mime='application/json';body=obj(**{k:I if k in ('reply_to','through','choice') else arr(S) if k in ('participants','options') else S for k in keys})
+   if required:body['required']=required
+   if path=='login':body['anyOf']=[{'required':['email']},{'required':['handle']}]
+   if path.endswith('/messages'):body['anyOf']=[{'required':[x]} for x in ('text','sticker','attachment')]
+  op['requestBody']={'required':True,'content':{mime:{'schema':body}}}
+ results={status:result,**(extra or {})}
+ for code,t in results.items():
+  resp={'description':title}
+  if t:resp['content']={'*/*' if t==F else 'application/json':{'schema':t}}
+  op['responses'][str(code)]=resp
+ op['responses']['default']={'description':'Erro da API. Consulte a tabela de códigos do guia.','content':{'application/json':{'schema':ref('Error')}}}
+ paths.setdefault(url,{})[method.lower()]=op
+ lines.append(f'`{method} {url}` | '+('Pública' if public else 'Bearer')+' | '+(fields or ('query: '+query if query else '—'))+' | '+', '.join(str(c)+' '+(typ(t) if t else 'Upgrade') for c,t in results.items())+' | '+title)
+section('Conta e sessão')
+add('GET','/health','Processo ativo, sem testar dependências',obj(status=S),public=True)
+add('POST','guests','Entrar como convidado',A,'name device?',201,True)
+add('POST','register','Cadastrar; com e-mail exige confirmação',A,'name handle password email? device?',201,True,extra={202:obj(verification_required=B)})
+add('POST','login','Usar handle ou email. OTP se 2FA ativo',A,'handle? email? password otp? device?',201,True)
+add('POST','refresh','Renovar e substituir o par anterior',A,'refresh_token',201,True)
+add('POST','email','Vincular e-mail a conta sem endereço confirmado',AC,'email password otp?',202)
+add('POST','verify','Confirmar e-mail',OK,'email code',200,True)
+for path,text in [('resend','Reenviar confirmação'),('forgot','Solicitar recuperação')]:add('POST',path,text,AC,'email',202,True)
+add('POST','reset','Trocar senha com código recebido e encerrar sessões',OK,'email code password otp?',200,True)
+add('GET','security','Estado da segurança da conta',obj(email=S,verified=B,two_factor=B))
+add('POST','2fa/setup','Iniciar TOTP',obj(secret=S,uri=S),'password')
+add('POST','2fa/enable','Ativar e mostrar códigos uma única vez',obj(recovery_codes=arr(S)),'otp')
+add('POST','2fa/disable','Desativar e encerrar sessões',OK,'password otp')
+add('GET','devices','Dispositivos renováveis',arr(obj(id=S,device=S,current=B,expires_at=D)))
+add('DELETE','devices/{device}','Revogar dispositivo',OK);add('DELETE','session','Sair e invalidar renovação',OK)
+section('Pessoas e conversas privadas')
+add('GET','me','Meu perfil',U);add('PATCH','me','Substituir campos; omitidos são apagados',U,'name bio? avatar? banner? status?');add('GET','users/{user}','Consultar perfil pelo ID',U)
+add('GET','friends','Amigos e pedidos',obj(friends=arr(U),incoming=arr(U),outgoing=arr(U)));add('POST','friends/{user}','Pedir ou aceitar amizade',obj(friends=B));add('DELETE','friends/{user}','Remover amizade ou cancelar pedido')
+add('GET','blocks','IDs bloqueados',arr(S));add('PUT','blocks/{user}','Bloquear');add('DELETE','blocks/{user}','Desbloquear')
+add('POST','dm/{user}','Abrir ou criar DM com amigo',C,status=201,extra={200:C});add('POST','groups','Criar conversa com 2 a 9 amigos além do autor',C,'name participants',201)
+section('Comunidades e moderação');g='communities/{group}/'
+add('GET','communities','Minhas comunidades',arr(G));add('POST','communities','Criar comunidade',G,'name',201);add('POST',g+'invites','Convite de uso único por admin ou dono',obj(code=S),status=201);add('POST','join/{code}','Entrar por convite',G);add('PUT',g+'roles/{user}','Dono atribui admin, moderator, member ou ID de cargo personalizado',G,'role')
+for path in ('reports','audit'):add('GET',g+path,'Consultar denúncias' if path=='reports' else 'Consultar auditoria',R)
+add('POST',g+'reports/{user}','Denunciar membro',B,'reason',201)
+for m,p,t in [('POST','kick/{user}','Expulsar'),('PUT','bans/{user}','Banir'),('DELETE','bans/{user}','Desbanir'),('POST','transfer/{user}','Transferir propriedade'),('DELETE','membership','Sair da comunidade')]:add(m,g+p,t)
+section('Canais e atividades');c='channels/{id}/';m=c+'messages/{number}'
+add('GET','channels','Canais acessíveis e DMs',arr(C));add('POST','channels','Criar canal público ou de comunidade',C,'name mood community? category? minimum?',201)
+add('GET','pulse','Mensagens nos últimos 15 minutos por canal',mapping(I));add('GET','inbox','Não lidas por canal',mapping(I));add('GET','notifications','Últimos 100 avisos',arr(ref('Notice')));add('DELETE','notifications/{notice}','Dispensar aviso');add('POST',c+'read','Avançar cursor de leitura',I,'through');add('PUT',c+'mute','Silenciar avisos');add('DELETE',c+'mute','Reativar avisos')
+section('Chat e mídia')
+add('GET',c+'messages','Até 100 em ordem crescente. wait=1 espera até 20 s',arr(M),query='after wait');add('POST',c+'messages','Texto, figurinha ou anexo. Para enquetes inclua texto e opções',M,'text? reply_to? attachment? sticker? options?',201)
+add('GET',c+'search','Até 100 recentes. Use 1 nos filtros ativos',arr(M),query='q pinned starred');add('PATCH',m,'Editar texto próprio',M,'text');add('DELETE',m,'Remover conteúdo mantendo o ID',M);add('POST',m+'/reactions','Alternar reação',M,'emoji')
+for p,t,res in [('pin','fixação',M),('star','favorito privado',B)]:
+ for method,v in [('PUT','Adicionar'),('DELETE','Remover')]:add(method,m+'/'+p,v+' '+t,res)
+add('GET',m+'/thread','Raiz e respostas descendentes, até 100',arr(M),query='after');add('PUT',m+'/vote','Votar ou trocar voto público, índice a partir de 0',M,'choice');add('DELETE',m+'/vote','Retirar voto',M);add('PUT',m+'/close','Autor encerra enquete',M)
+add('POST',c+'files','Enviar bytes crus, até 8 MiB',obj(id=S,file=obj(channel=S,owner=S,size=I,type=S,cloud=B)),'binary',201);add('GET','files/{file}','Baixar arquivo do canal',F);add('GET',c+'live','WebSocket: envie token no primeiro frame em 8 s',None,status=101,public=True)
+section('Integrações e administração')
+add('POST',c+'meeting','Obter autorização de entrada LiveKit para o canal',obj(url=S,room=S,token=S,expires_at=D))
+add('POST',g+'roles','Dono cria cargo com cor hexadecimal e nível base',obj(id=S,role=obj(name=S,base=S,color=S)),'name base color',201)
+add('PUT','push','Registrar token FCM neste dispositivo',B,'token');add('DELETE','push','Remover registro FCM')
+add('GET','admin/stats','Contadores globais para administradores',mapping(I));add('GET','admin/reports','Denúncias por ID',mapping(ref('Record')));add('DELETE','admin/reports/{report}','Resolver denúncia e registrar ação')
+(out/'openapi.json').write_text(json.dumps(doc,indent=2,ensure_ascii=False)+'\n');(out/'ROTAS.md').write_text('\n'.join(lines)+'\n')
+# README is the source of the integration manual, including the inline route index.
+readme=out.parent/'README.md'
+manual=readme.read_text().split('<!-- ROUTES -->')[0]
+assert '<a id="rotas"></a>' in manual
+index='## Referência HTTP completa\n\n`?` indica campo opcional. Corpos JSON, salvo os arquivos. Chaves são parâmetros do caminho. A rota WebSocket exige o token no primeiro frame.\n'
+readme.write_text(manual+'<!-- ROUTES -->\n'+index+'\n'.join(lines[3:]).replace('\n## ','\n### ')+'\n')
+(out/'INTEGRACAO.md').write_text(manual.split('<a id="rotas">')[0].replace('(docs/openapi.json)','(openapi.json)').replace('](#rotas)','](ROTAS.md)'))

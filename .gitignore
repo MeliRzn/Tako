@@ -1,0 +1,8 @@
+tako.json*
+.env
+/tako
+/uploads/
+
+/backups/
+*.dump
+/secrets/

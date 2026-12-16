@@ -1,0 +1,107 @@
+# Referência HTTP do Tako
+
+Gerada por `python3 tools/contract.py`. `?` indica campo opcional. Corpos JSON, salvo os arquivos. Nomes entre chaves são parâmetros do caminho. Veja os modelos completos em [openapi.json](openapi.json) e os fluxos em [INTEGRACAO.md](INTEGRACAO.md).
+
+## Conta e sessão
+
+Método e rota | Autorização | Corpo ou consulta | Sucesso | Função
+---|---|---|---|---
+`GET /health` | Pública | — | 200 {status} | Processo ativo, sem testar dependências
+`POST /v1/guests` | Pública | name device? | 201 Session | Entrar como convidado
+`POST /v1/register` | Pública | name handle password email? device? | 201 Session, 202 {verification_required} | Cadastrar; com e-mail exige confirmação
+`POST /v1/login` | Pública | handle? email? password otp? device? | 201 Session | Usar handle ou email. OTP se 2FA ativo
+`POST /v1/refresh` | Pública | refresh_token | 201 Session | Renovar e substituir o par anterior
+`POST /v1/email` | Bearer | email password otp? | 202 {accepted} | Vincular e-mail a conta sem endereço confirmado
+`POST /v1/verify` | Pública | email code | 200 {ok} | Confirmar e-mail
+`POST /v1/resend` | Pública | email | 202 {accepted} | Reenviar confirmação
+`POST /v1/forgot` | Pública | email | 202 {accepted} | Solicitar recuperação
+`POST /v1/reset` | Pública | email code password otp? | 200 {ok} | Trocar senha com código recebido e encerrar sessões
+`GET /v1/security` | Bearer | — | 200 {email, verified, two_factor} | Estado da segurança da conta
+`POST /v1/2fa/setup` | Bearer | password | 200 {secret, uri} | Iniciar TOTP
+`POST /v1/2fa/enable` | Bearer | otp | 200 {recovery_codes} | Ativar e mostrar códigos uma única vez
+`POST /v1/2fa/disable` | Bearer | password otp | 200 {ok} | Desativar e encerrar sessões
+`GET /v1/devices` | Bearer | — | 200 {id, device, current, expires_at}[] | Dispositivos renováveis
+`DELETE /v1/devices/{device}` | Bearer | — | 200 {ok} | Revogar dispositivo
+`DELETE /v1/session` | Bearer | — | 200 {ok} | Sair e invalidar renovação
+
+## Pessoas e conversas privadas
+
+Método e rota | Autorização | Corpo ou consulta | Sucesso | Função
+---|---|---|---|---
+`GET /v1/me` | Bearer | — | 200 User | Meu perfil
+`PATCH /v1/me` | Bearer | name bio? avatar? banner? status? | 200 User | Substituir campos; omitidos são apagados
+`GET /v1/users/{user}` | Bearer | — | 200 User | Consultar perfil pelo ID
+`GET /v1/friends` | Bearer | — | 200 {friends, incoming, outgoing} | Amigos e pedidos
+`POST /v1/friends/{user}` | Bearer | — | 200 {friends} | Pedir ou aceitar amizade
+`DELETE /v1/friends/{user}` | Bearer | — | 200 boolean | Remover amizade ou cancelar pedido
+`GET /v1/blocks` | Bearer | — | 200 string[] | IDs bloqueados
+`PUT /v1/blocks/{user}` | Bearer | — | 200 boolean | Bloquear
+`DELETE /v1/blocks/{user}` | Bearer | — | 200 boolean | Desbloquear
+`POST /v1/dm/{user}` | Bearer | — | 201 Channel, 200 Channel | Abrir ou criar DM com amigo
+`POST /v1/groups` | Bearer | name participants | 201 Channel | Criar conversa com 2 a 9 amigos além do autor
+
+## Comunidades e moderação
+
+Método e rota | Autorização | Corpo ou consulta | Sucesso | Função
+---|---|---|---|---
+`GET /v1/communities` | Bearer | — | 200 Community[] | Minhas comunidades
+`POST /v1/communities` | Bearer | name | 201 Community | Criar comunidade
+`POST /v1/communities/{group}/invites` | Bearer | — | 201 {code} | Convite de uso único por admin ou dono
+`POST /v1/join/{code}` | Bearer | — | 200 Community | Entrar por convite
+`PUT /v1/communities/{group}/roles/{user}` | Bearer | role | 200 Community | Dono atribui admin, moderator, member ou ID de cargo personalizado
+`GET /v1/communities/{group}/reports` | Bearer | — | 200 Record[] | Consultar denúncias
+`GET /v1/communities/{group}/audit` | Bearer | — | 200 Record[] | Consultar auditoria
+`POST /v1/communities/{group}/reports/{user}` | Bearer | reason | 201 boolean | Denunciar membro
+`POST /v1/communities/{group}/kick/{user}` | Bearer | — | 200 boolean | Expulsar
+`PUT /v1/communities/{group}/bans/{user}` | Bearer | — | 200 boolean | Banir
+`DELETE /v1/communities/{group}/bans/{user}` | Bearer | — | 200 boolean | Desbanir
+`POST /v1/communities/{group}/transfer/{user}` | Bearer | — | 200 boolean | Transferir propriedade
+`DELETE /v1/communities/{group}/membership` | Bearer | — | 200 boolean | Sair da comunidade
+
+## Canais e atividades
+
+Método e rota | Autorização | Corpo ou consulta | Sucesso | Função
+---|---|---|---|---
+`GET /v1/channels` | Bearer | — | 200 Channel[] | Canais acessíveis e DMs
+`POST /v1/channels` | Bearer | name mood community? category? minimum? | 201 Channel | Criar canal público ou de comunidade
+`GET /v1/pulse` | Bearer | — | 200 mapa de integer | Mensagens nos últimos 15 minutos por canal
+`GET /v1/inbox` | Bearer | — | 200 mapa de integer | Não lidas por canal
+`GET /v1/notifications` | Bearer | — | 200 Notice[] | Últimos 100 avisos
+`DELETE /v1/notifications/{notice}` | Bearer | — | 200 boolean | Dispensar aviso
+`POST /v1/channels/{id}/read` | Bearer | through | 200 integer | Avançar cursor de leitura
+`PUT /v1/channels/{id}/mute` | Bearer | — | 200 boolean | Silenciar avisos
+`DELETE /v1/channels/{id}/mute` | Bearer | — | 200 boolean | Reativar avisos
+
+## Chat e mídia
+
+Método e rota | Autorização | Corpo ou consulta | Sucesso | Função
+---|---|---|---|---
+`GET /v1/channels/{id}/messages` | Bearer | query: after wait | 200 Message[] | Até 100 em ordem crescente. wait=1 espera até 20 s
+`POST /v1/channels/{id}/messages` | Bearer | text? reply_to? attachment? sticker? options? | 201 Message | Texto, figurinha ou anexo. Para enquetes inclua texto e opções
+`GET /v1/channels/{id}/search` | Bearer | query: q pinned starred | 200 Message[] | Até 100 recentes. Use 1 nos filtros ativos
+`PATCH /v1/channels/{id}/messages/{number}` | Bearer | text | 200 Message | Editar texto próprio
+`DELETE /v1/channels/{id}/messages/{number}` | Bearer | — | 200 Message | Remover conteúdo mantendo o ID
+`POST /v1/channels/{id}/messages/{number}/reactions` | Bearer | emoji | 200 Message | Alternar reação
+`PUT /v1/channels/{id}/messages/{number}/pin` | Bearer | — | 200 Message | Adicionar fixação
+`DELETE /v1/channels/{id}/messages/{number}/pin` | Bearer | — | 200 Message | Remover fixação
+`PUT /v1/channels/{id}/messages/{number}/star` | Bearer | — | 200 boolean | Adicionar favorito privado
+`DELETE /v1/channels/{id}/messages/{number}/star` | Bearer | — | 200 boolean | Remover favorito privado
+`GET /v1/channels/{id}/messages/{number}/thread` | Bearer | query: after | 200 Message[] | Raiz e respostas descendentes, até 100
+`PUT /v1/channels/{id}/messages/{number}/vote` | Bearer | choice | 200 Message | Votar ou trocar voto público, índice a partir de 0
+`DELETE /v1/channels/{id}/messages/{number}/vote` | Bearer | — | 200 Message | Retirar voto
+`PUT /v1/channels/{id}/messages/{number}/close` | Bearer | — | 200 Message | Autor encerra enquete
+`POST /v1/channels/{id}/files` | Bearer | binary | 201 {id, file} | Enviar bytes crus, até 8 MiB
+`GET /v1/files/{file}` | Bearer | — | 200 binário | Baixar arquivo do canal
+`GET /v1/channels/{id}/live` | Pública | — | 101 Upgrade | WebSocket: envie token no primeiro frame em 8 s
+
+## Integrações e administração
+
+Método e rota | Autorização | Corpo ou consulta | Sucesso | Função
+---|---|---|---|---
+`POST /v1/channels/{id}/meeting` | Bearer | — | 200 {url, room, token, expires_at} | Obter autorização de entrada LiveKit para o canal
+`POST /v1/communities/{group}/roles` | Bearer | name base color | 201 {id, role} | Dono cria cargo com cor hexadecimal e nível base
+`PUT /v1/push` | Bearer | token | 200 boolean | Registrar token FCM neste dispositivo
+`DELETE /v1/push` | Bearer | — | 200 boolean | Remover registro FCM
+`GET /v1/admin/stats` | Bearer | — | 200 mapa de integer | Contadores globais para administradores
+`GET /v1/admin/reports` | Bearer | — | 200 mapa de Record | Denúncias por ID
+`DELETE /v1/admin/reports/{report}` | Bearer | — | 200 boolean | Resolver denúncia e registrar ação
