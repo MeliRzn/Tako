@@ -42,7 +42,21 @@ jobs:
           "$sdkmanager_bin" --sdk_root="$ANDROID_HOME" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Compile debug APK
-        run: gradle --no-daemon :app:assembleDebug
+        shell: bash
+        run: |
+          set +e
+          gradle --no-daemon :app:assembleDebug 2>&1 | tee gradle-build.log
+          result=${PIPESTATUS[0]}
+          if [ "$result" -ne 0 ]; then
+            echo "Gradle diagnostics (last 35 lines):"
+            tail -n 35 gradle-build.log | while IFS= read -r line; do
+              escaped=${line//'%'/'%25'}
+              escaped=${escaped//$'\r'/'%0D'}
+              escaped=${escaped//$'\n'/'%0A'}
+              echo "::error title=Gradle build output::$escaped"
+            done
+          fi
+          exit "$result"
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
