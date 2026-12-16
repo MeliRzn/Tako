@@ -1,0 +1,9 @@
+<resources>
+    <style name="Theme.Tako" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#6C5CE7</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:statusBarColor">#11111A</item>
+        <item name="android:navigationBarColor">#11111A</item>
+    </style>
+</resources>
