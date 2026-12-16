@@ -69,6 +69,45 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      # Only sign from the protected main branch. Never expose the release key to PR jobs.
+      - name: Build stable signed release APK
+        id: signed-release
+        if: ${{ github.ref == 'refs/heads/main' }}
+        env:
+          TAKO_RELEASE_KEYSTORE_B64: ${{ secrets.TAKO_RELEASE_KEYSTORE_B64 }}
+          TAKO_RELEASE_STORE_PASSWORD: ${{ secrets.TAKO_RELEASE_STORE_PASSWORD }}
+          TAKO_RELEASE_KEY_PASSWORD: ${{ secrets.TAKO_RELEASE_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$TAKO_RELEASE_KEYSTORE_B64" || -z "$TAKO_RELEASE_STORE_PASSWORD" || -z "$TAKO_RELEASE_KEY_PASSWORD" ]]; then
+            echo 'built=false' >> "$GITHUB_OUTPUT"
+            echo 'Configure the three TAKO_RELEASE_* repository secrets described in README.md to enable stable signed APK updates.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          keystore="$RUNNER_TEMP/tako-release.p12"
+          printf '%s' "$TAKO_RELEASE_KEYSTORE_B64" | base64 --decode > "$keystore"
+          gradle --no-daemon :app:assembleRelease \
+            -PTAKO_VERSION_CODE="$GITHUB_RUN_NUMBER" \
+            -PTAKO_RELEASE_STORE_FILE="$keystore" \
+            -PTAKO_RELEASE_STORE_PASSWORD="$TAKO_RELEASE_STORE_PASSWORD" \
+            -PTAKO_RELEASE_KEY_ALIAS=tako-release \
+            -PTAKO_RELEASE_KEY_PASSWORD="$TAKO_RELEASE_KEY_PASSWORD"
+          echo 'built=true' >> "$GITHUB_OUTPUT"
+
+      - name: Upload stable signed release APK
+        if: ${{ steps.signed-release.outputs.built == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: tako-release-apk
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Explain missing release signing secrets
+        if: ${{ github.ref == 'refs/heads/main' && env.TAKO_RELEASE_KEYSTORE_B64 == '' }}
+        run: echo 'Release APK not built: configure the three TAKO_RELEASE_* repository secrets described in README.md.' >> "$GITHUB_STEP_SUMMARY"
+
   backend-test:
     name: Test Go API and PostgreSQL auth
     runs-on: ubuntu-latest

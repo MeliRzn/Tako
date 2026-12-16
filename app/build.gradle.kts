@@ -7,6 +7,12 @@ plugins {
 val defaultApiBaseUrl = "https://tako.lagoshost.com.br/"
 val debugApiBaseUrl = project.providers.gradleProperty("TAKO_API_BASE_URL").orElse(defaultApiBaseUrl).get()
 val releaseApiBaseUrl = project.providers.gradleProperty("TAKO_API_BASE_URL").orElse(defaultApiBaseUrl).get()
+val appVersionCode = project.providers.gradleProperty("TAKO_VERSION_CODE").orElse("1").get().toInt()
+val releaseStoreFile = project.providers.gradleProperty("TAKO_RELEASE_STORE_FILE").orNull
+val releaseStorePassword = project.providers.gradleProperty("TAKO_RELEASE_STORE_PASSWORD").orNull
+val releaseKeyAlias = project.providers.gradleProperty("TAKO_RELEASE_KEY_ALIAS").orNull
+val releaseKeyPassword = project.providers.gradleProperty("TAKO_RELEASE_KEY_PASSWORD").orNull
+val hasReleaseSigning = listOf(releaseStoreFile, releaseStorePassword, releaseKeyAlias, releaseKeyPassword).all { !it.isNullOrBlank() }
 
 android {
     namespace = "com.tako.app"
@@ -16,7 +22,7 @@ android {
         applicationId = "com.tako.app"
         minSdk = 23
         targetSdk = 35
-        versionCode = 1
+        versionCode = appVersionCode
         versionName = "0.1.0"
         buildConfigField(
             "String",
@@ -30,9 +36,22 @@ android {
         buildConfig = true
     }
 
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("stableRelease") {
+                storeFile = file(requireNotNull(releaseStoreFile))
+                storeType = "PKCS12"
+                storePassword = requireNotNull(releaseStorePassword)
+                keyAlias = requireNotNull(releaseKeyAlias)
+                keyPassword = requireNotNull(releaseKeyPassword)
+            }
+        }
+    }
+
     buildTypes {
         getByName("release") {
             buildConfigField("String", "API_BASE_URL", "\"$releaseApiBaseUrl\"")
+            if (hasReleaseSigning) signingConfig = signingConfigs.getByName("stableRelease")
         }
     }
 

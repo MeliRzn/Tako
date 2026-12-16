@@ -40,7 +40,27 @@ Configure `DATABASE_URL`, `JWT_SECRET` (aleatório, mínimo 32 bytes) e opcional
 
 ## Testes e build
 
-O GitHub Actions executa `go test -race ./...` com um PostgreSQL temporário e compila `:app:assembleDebug`. O APK de depuração é disponibilizado como artefato por 14 dias quando os dois jobs passam. Este sandbox não possui JDK nem Android SDK, portanto a compilação Android é validada pelo runner do GitHub.
+O GitHub Actions executa `go test -race ./...` com PostgreSQL temporário e compila `:app:assembleDebug`. O APK debug fica como artefato temporário e usa a chave debug efêmera do runner; não o use para atualizações contínuas. Depois de configurar a chave abaixo, builds na branch `main` também geram `tako-release-apk`, assinado com a mesma chave permanente e com `versionCode` crescente. O release é o APK para instalações/atualizações normais.
+
+### Configurar assinatura permanente (uma vez)
+
+A chave privada nunca deve ser commitada nem enviada por chat. Em uma máquina confiável com JDK, gere um keystore PKCS#12 e guarde uma cópia offline segura:
+
+```sh
+keytool -genkeypair -v -keystore tako-release.p12 -storetype PKCS12 \
+  -alias tako-release -keyalg RSA -keysize 3072 -validity 10000
+base64 -w0 tako-release.p12
+```
+
+No GitHub, abra **Settings → Secrets and variables → Actions → New repository secret** e cadastre:
+
+- `TAKO_RELEASE_KEYSTORE_B64`: saída base64 do comando acima (sem quebras de linha).
+- `TAKO_RELEASE_STORE_PASSWORD`: senha do keystore.
+- `TAKO_RELEASE_KEY_PASSWORD`: senha da chave, solicitada pelo `keytool` (pode ser a mesma).
+
+Não coloque esses valores em arquivos do projeto, workflow, issues ou mensagens. Depois de mesclar à `main`, o Actions cria o artefato `tako-release-apk` com essa assinatura estável. **Na primeira troca do APK debug atual para o APK release será preciso desinstalar uma vez**, pois o debug foi assinado por uma chave temporária; isso apaga dados locais do app. Instale o release e, a partir daí, atualize sempre com os próximos `tako-release-apk` sem desinstalar. Se perder a chave, o Android não aceitará updates assinados com uma nova; mantenha o backup.
+
+Este sandbox não possui JDK nem Android SDK, então a compilação Android é validada pelo runner do GitHub. A integração não consegue cadastrar secrets do repositório automaticamente: é necessário inserir os três secrets uma vez nas configurações acima.
 
 ## Arquitetura e próximos passos
 
