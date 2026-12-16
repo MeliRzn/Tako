@@ -22,21 +22,23 @@ var demo []byte
 var clientJS []byte
 
 type guest struct {
-	Followers int        `json:"followers_count"`
-	Following int        `json:"following_count"`
-	Verified  bool       `json:"verified"`
-	Founder   bool       `json:"founder"`
-	CreatedAt *time.Time `json:"created_at,omitempty"`
-	Pronouns  string     `json:"pronouns,omitempty"`
-	Accent    string     `json:"accent,omitempty"`
-	Website   string     `json:"website,omitempty"`
-	Banner    string     `json:"banner,omitempty"`
-	Status    string     `json:"status,omitempty"`
-	ID        string     `json:"id"`
-	Name      string     `json:"name"`
-	Handle    string     `json:"handle,omitempty"`
-	Bio       string     `json:"bio,omitempty"`
-	Avatar    string     `json:"avatar,omitempty"`
+	FounderIcon  string     `json:"founder_icon,omitempty"`
+	VerifiedIcon string     `json:"verified_icon,omitempty"`
+	Followers    int        `json:"followers_count"`
+	Following    int        `json:"following_count"`
+	Verified     bool       `json:"verified"`
+	Founder      bool       `json:"founder"`
+	CreatedAt    *time.Time `json:"created_at,omitempty"`
+	Pronouns     string     `json:"pronouns,omitempty"`
+	Accent       string     `json:"accent,omitempty"`
+	Website      string     `json:"website,omitempty"`
+	Banner       string     `json:"banner,omitempty"`
+	Status       string     `json:"status,omitempty"`
+	ID           string     `json:"id"`
+	Name         string     `json:"name"`
+	Handle       string     `json:"handle,omitempty"`
+	Bio          string     `json:"bio,omitempty"`
+	Avatar       string     `json:"avatar,omitempty"`
 }
 type credential struct {
 	ID, Salt                      string
@@ -154,6 +156,7 @@ func routesWithMail(data *state, save func([]byte) error, send mailer) http.Hand
 	m.HandleFunc("GET /redefinir-senha", accountPage)
 	s.extraRoutes(m)
 	s.followRoutes(m)
+	badgeRoutes(m)
 	s.callsRoutes(m)
 	m.HandleFunc("POST /v1/channels/{id}/meeting", s.meeting)
 	m.metrics = s.metrics

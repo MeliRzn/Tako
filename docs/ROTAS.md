@@ -165,3 +165,5 @@ Método e rota | Autorização | Corpo ou consulta | Sucesso | Função
 `DELETE /v1/me/followers/{user}` | Bearer | — | 200 {following, follows_you, friends} | Remover um seguidor
 `GET /v1/users/{user}/followers` | Bearer | query: offset | 200 User[] | Seguidores em páginas de 50
 `GET /v1/users/{user}/following` | Bearer | query: offset | 200 User[] | Seguindo em páginas de 50
+`GET /v1/badges/founder.png` | Pública | — | 200 binário | Selo PNG: Fundador
+`GET /v1/badges/verified.png` | Pública | — | 200 binário | Selo PNG: Influência — 100 mil seguidores

@@ -142,7 +142,12 @@ Com SMTP e `PUBLIC_URL` configurados, a confirmação de cadastro, o vínculo e 
 
 `GET /v1/users/{user}/relationship` responde `{"following":true,"follows_you":false,"friends":false}`. Para listar, use `/v1/users/{user}/followers?offset=0` ou `/following?offset=0`, avance de 50 em 50. Não aparecem perfis bloqueados. Não há aprovação para seguir contas privadas nesta versão.
 
-O objeto de perfil traz `followers_count`, `following_count`, `verified` e `founder`. O primeiro selo é de alcance, não verificação de identidade ou e-mail: ativo com **100.000 seguidores atuais** ou mais, removido abaixo da meta. Fundador depende só de `TAKO_FOUNDERS`. Os dois podem coexistir. Não aceite esses campos em edições. Renderize os ícones no app conforme os booleanos, usando o perfil atualizado por ID, não a cópia histórica do autor. O backend não inclui as artes dos selos.
+O objeto de perfil traz `followers_count`, `following_count`, `verified` e `founder`. O primeiro selo é de alcance, não verificação de identidade ou e-mail: ativo com **100.000 seguidores atuais** ou mais, removido abaixo da meta. Fundador depende só de `TAKO_FOUNDERS`. Os dois podem coexistir. Não aceite esses campos em edições. Renderize os ícones no app conforme os booleanos, usando o perfil atualizado por ID, não a cópia histórica do autor. O perfil inclui `founder_icon` e/ou `verified_icon` apenas quando o respectivo selo está ativo. São caminhos relativos à origem HTTPS, sem acrescentar `/v1` de novo. Os PNGs transparentes de 256 × 256 são públicos e têm cache de 24 horas. O app deve exibi-los ao lado do nome conforme os indicadores, nunca pelo simples acesso à imagem.
+
+| Arte | Campo do perfil | Caminho |
+|---|---|---|
+| <img src="badges/dono.png" width="48" alt="Fundador"> Fundador | `founder_icon` | `/v1/badges/founder.png` |
+| <img src="badges/influencia.png" width="48" alt="Influência"> Influência | `verified_icon` | `/v1/badges/verified.png` |
 
 ### Gravação de voz no aplicativo
 
@@ -541,3 +546,5 @@ Método e rota | Autorização | Corpo ou consulta | Sucesso | Função
 `DELETE /v1/me/followers/{user}` | Bearer | — | 200 {following, follows_you, friends} | Remover um seguidor
 `GET /v1/users/{user}/followers` | Bearer | query: offset | 200 User[] | Seguidores em páginas de 50
 `GET /v1/users/{user}/following` | Bearer | query: offset | 200 User[] | Seguindo em páginas de 50
+`GET /v1/badges/founder.png` | Pública | — | 200 binário | Selo PNG: Fundador
+`GET /v1/badges/verified.png` | Pública | — | 200 binário | Selo PNG: Influência — 100 mil seguidores

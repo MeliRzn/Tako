@@ -31,13 +31,14 @@ func (s *server) followRoutes(m *router) {
 		s.Profiles[b.ID] = b
 	}
 	for id, u := range s.Profiles {
-		u.Verified = u.Followers >= verificationTarget
+		u.refreshBadges()
 		s.Profiles[id] = u
 	}
 	for _, id := range strings.Split(os.Getenv("TAKO_FOUNDERS"), ",") {
 		id = strings.TrimSpace(id)
 		if u, ok := s.Profiles[id]; ok && u.Handle != "" {
 			u.Founder = true
+			u.refreshBadges()
 			s.Profiles[id] = u
 		}
 	}
@@ -62,7 +63,7 @@ func (s *server) setFollow(from, to string, on bool) {
 		a.Following--
 		b.Followers--
 	}
-	b.Verified = b.Followers >= verificationTarget
+	b.refreshBadges()
 	s.Profiles[from] = a
 	s.Profiles[to] = b
 }

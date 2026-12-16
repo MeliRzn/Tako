@@ -38,6 +38,12 @@
           "verified": {
             "type": "boolean"
           },
+          "founder_icon": {
+            "type": "string"
+          },
+          "verified_icon": {
+            "type": "string"
+          },
           "handle": {
             "type": "string"
           },
@@ -5983,6 +5989,74 @@
             }
           }
         }
+      }
+    },
+    "/v1/badges/founder.png": {
+      "get": {
+        "tags": [
+          "Seguidores e relacionamentos"
+        ],
+        "summary": "Selo PNG: Fundador",
+        "operationId": "getV1BadgesFounderPng",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Selo PNG: Fundador",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro da API. Consulte a tabela de códigos do guia.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/v1/badges/verified.png": {
+      "get": {
+        "tags": [
+          "Seguidores e relacionamentos"
+        ],
+        "summary": "Selo PNG: Influência — 100 mil seguidores",
+        "operationId": "getV1BadgesVerifiedPng",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Selo PNG: Influência — 100 mil seguidores",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro da API. Consulte a tabela de códigos do guia.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": []
       }
     }
   }

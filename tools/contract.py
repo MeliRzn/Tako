@@ -8,7 +8,7 @@ def arr(t):return {'type':'array','items':t}
 def mapping(t):return {'type':'object','additionalProperties':t}
 def ref(k):return {'$ref':'#/components/schemas/'+k}
 U=ref('User');M=ref('Message');C=ref('Channel');G=ref('Community');A=ref('Session');R=arr(ref('Record'));OK=obj(ok=B);AC=obj(accepted=B)
-schemas=dict(User=obj(id=S,name=S,followers_count=I,following_count=I,founder=B,verified=B,handle=S,created_at=D,website=S,accent=S,pronouns=S,bio=S,avatar=S,banner=S,status=S),Session=obj(user=U,token=S,refresh_token=S,device_id=S,expires_at=D),Community=obj(id=S,name=S,roles=mapping(S)),Channel=obj(id=S,name=S,mood=S,category=S,minimum=S,community=S,participants=arr(S)),Message=obj(id=I,voice=obj(duration_ms=I,type=S,size=I),text=S,author=U,sent_at=D,edited_at=D,deleted=B,pinned=B,reply_to=I,attachment=S,sticker=S,reactions=mapping(arr(S)),poll=obj(options=arr(S),votes=mapping(I),closed=B)),Record=obj(actor=S,community=S,target=S,action=S,at=D),Notice=obj(id=S,recipient=S,kind=S,**{'from':S},channel=S,message=I,at=D),Error=obj(error=S))
+schemas=dict(User=obj(id=S,name=S,followers_count=I,following_count=I,founder=B,verified=B,founder_icon=S,verified_icon=S,handle=S,created_at=D,website=S,accent=S,pronouns=S,bio=S,avatar=S,banner=S,status=S),Session=obj(user=U,token=S,refresh_token=S,device_id=S,expires_at=D),Community=obj(id=S,name=S,roles=mapping(S)),Channel=obj(id=S,name=S,mood=S,category=S,minimum=S,community=S,participants=arr(S)),Message=obj(id=I,voice=obj(duration_ms=I,type=S,size=I),text=S,author=U,sent_at=D,edited_at=D,deleted=B,pinned=B,reply_to=I,attachment=S,sticker=S,reactions=mapping(arr(S)),poll=obj(options=arr(S),votes=mapping(I),closed=B)),Record=obj(actor=S,community=S,target=S,action=S,at=D),Notice=obj(id=S,recipient=S,kind=S,**{'from':S},channel=S,message=I,at=D),Error=obj(error=S))
 for k,fields in dict(User='id name',Session='token refresh_token expires_at user device_id',Message='id text author sent_at',Channel='id name mood',Community='id name roles',Error='error').items():schemas[k]['required']=fields.split()
 schemas['Community']['properties']['custom']=mapping(obj(name=S,base=S,color=S))
 paths={};doc={'openapi':'3.0.3','info':{'title':'Tako API','version':'1.0.0','description':'API HTTP v1. Consulte INTEGRACAO.md para WebSocket, autenticação e sincronização.'},'servers':[{'url':'/'}],'security':[{'bearer':[]}],'components':{'schemas':schemas,'securitySchemes':{'bearer':{'type':'http','scheme':'bearer'}}},'paths':paths}
@@ -130,6 +130,10 @@ add('PUT','users/{user}/follow','Seguir uma conta',relationship)
 add('DELETE','users/{user}/follow','Deixar de seguir',relationship)
 add('DELETE','me/followers/{user}','Remover um seguidor',relationship)
 for path,title in [('followers','Seguidores'),('following','Seguindo')]:add('GET','users/{user}/'+path,title+' em páginas de 50',arr(U),query='offset')
+for key,label in [('founder','Fundador'),('verified','Influência — 100 mil seguidores')]:
+ path='badges/'+key+'.png'
+ add('GET',path,'Selo PNG: '+label,F,public=True)
+ paths['/v1/'+path]['get']['responses']['200']['content']={'image/png':{'schema':F}}
 (out/'openapi.json').write_text(json.dumps(doc,indent=2,ensure_ascii=False)+'\n');(out/'ROTAS.md').write_text('\n'.join(lines)+'\n')
 # README is the source of the integration manual, including the inline route index.
 readme=out.parent/'README.md'
@@ -137,4 +141,4 @@ manual=readme.read_text().split('<!-- ROUTES -->')[0]
 assert '<a id="rotas"></a>' in manual
 index='## Referência HTTP completa\n\n`?` indica campo opcional. Corpos JSON, salvo os arquivos. Chaves são parâmetros do caminho. A rota WebSocket exige o token no primeiro frame.\n'
 readme.write_text(manual+'<!-- ROUTES -->\n'+index+'\n'.join(lines[3:]).replace('\n## ','\n### ')+'\n')
-(out/'INTEGRACAO.md').write_text(manual.split('<a id="rotas">')[0].replace('(docs/openapi.json)','(openapi.json)').replace('](#rotas)','](ROTAS.md)'))
+(out/'INTEGRACAO.md').write_text(manual.split('<a id="rotas">')[0].replace('src="badges/','src="/v1/badges/').replace('/v1/badges/dono.png','/v1/badges/founder.png').replace('/v1/badges/influencia.png','/v1/badges/verified.png').replace('(docs/openapi.json)','(openapi.json)').replace('](#rotas)','](ROTAS.md)'))
