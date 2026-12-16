@@ -25,6 +25,15 @@ Este é o manual do servidor e do aplicativo. A referência completa está no fi
 | `BOT_URL`, `BOT_SECRET`, `BOT_CHANNEL` | Webhook HTTPS, segredo de assinatura e ID de um canal público explicitamente autorizado. |
 | `METRICS_ADDR`, `GRAFANA_PASSWORD` | Listener privado de métricas (`:9091` no Compose) e senha inicial do Grafana. |
 
+### Pterodactyl
+
+Use um egg Go com Go 1.24+ e acesso aos módulos, ou um egg Linux que execute binários. Não é preciso Docker Compose dentro do painel.
+
+1. Envie o projeto para `/home/container` (inclua `docs/`, `client.mjs` e `call.html` para compilar). Configure o startup como `go build -o tako . && ./tako` se o egg permitir comandos de shell. Não use `go run main.go`: o pacote tem vários arquivos.
+2. Se o host não permitir downloads, compile em outro computador: `CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o tako .` (use `arm64` para servidor ARM). Envie o binário, dê permissão de execução e inicie com `./tako`.
+3. A API escuta em `0.0.0.0`, usando `SERVER_PORT` da alocação, depois `PORT`, depois `8080`. Confira `http://HOST:PORTA/health` e `/docs/`. Para acesso público configure HTTPS e encaminhamento WebSocket no proxy da hospedagem.
+4. Preserve `tako.json` e `uploads/` entre atualizações. Configure as variáveis pelo egg, não por `.env`. Não configure `DATABASE_URL` com MySQL/MariaDB: use PostgreSQL acessível pela rede ou deixe vazio para armazenamento local. Redis é opcional. Não publique `METRICS_ADDR` na alocação da API.
+
 ## 1. Preparar o cliente
 
 - Execute `go run .` na raiz com Go 1.24+ ou `docker compose up --build` com `POSTGRES_PASSWORD` definido. O servidor escuta na porta 8080. `GET /health` → `{"status":"up"}` verifica o processo, não o banco ou SMTP.

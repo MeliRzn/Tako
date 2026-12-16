@@ -234,7 +234,20 @@ func (s *server) read(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 }
+func listenAddr() string {
+	for _, key := range []string{"SERVER_PORT", "PORT"} {
+		if value := strings.TrimSpace(os.Getenv(key)); value != "" {
+			port, err := strconv.ParseUint(value, 10, 16)
+			if err != nil || port == 0 {
+				log.Fatalf("%s deve ser uma porta entre 1 e 65535", key)
+			}
+			return "0.0.0.0:" + value
+		}
+	}
+	return "0.0.0.0:8080"
+}
 func main() {
+	addr := listenAddr()
 	data, save := storage()
 	app := routes(data, save)
 	if addr := os.Getenv("METRICS_ADDR"); addr != "" {
@@ -242,6 +255,7 @@ func main() {
 		metrics.HandleFunc("GET /metrics", app.(*router).metrics)
 		go func() { log.Fatal(http.ListenAndServe(addr, metrics)) }()
 	}
-	srv := http.Server{Addr: ":8080", Handler: gateway(app), ReadTimeout: 10 * time.Second, WriteTimeout: 35 * time.Second, IdleTimeout: 60 * time.Second}
+	srv := http.Server{Addr: addr, Handler: gateway(app), ReadTimeout: 10 * time.Second, WriteTimeout: 35 * time.Second, IdleTimeout: 60 * time.Second}
+	log.Printf("Tako API: %s", addr)
 	log.Fatal(srv.ListenAndServe())
 }
