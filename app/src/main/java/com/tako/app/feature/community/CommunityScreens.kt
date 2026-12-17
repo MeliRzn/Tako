@@ -37,6 +37,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -89,9 +90,11 @@ import com.tako.app.data.remote.ChannelItem
 import com.tako.app.data.remote.ChatMessage
 import com.tako.app.data.remote.CommunityApi
 import com.tako.app.data.remote.CommunityItem
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import org.json.JSONArray
 
@@ -269,6 +272,8 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
     var selectedCommunityId by rememberSaveable { mutableStateOf("") }
     var selected by remember { mutableStateOf<ChannelItem?>(null) }
     var messages by remember { mutableStateOf<List<ChatMessage>>(emptyList()) }
+    val messageListState = rememberLazyListState()
+    var initialPositionRestored by remember(selected?.id) { mutableStateOf(false) }
     var draft by rememberSaveable { mutableStateOf("") }
     var search by rememberSaveable { mutableStateOf("") }
     var loading by remember { mutableStateOf(true) }
@@ -317,7 +322,7 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
     }
     suspend fun refreshMessages(channel: ChannelItem) {
         runCatching {
-            val loaded = api.messages(token, channel.id)
+            val loaded = api.messages(token, channel.id).sortedBy { it.id }
             messages = loaded
             val lastVisibleId = loaded.maxOfOrNull { it.id } ?: 0
             if (lastVisibleId > 0) {
@@ -478,6 +483,7 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
     LaunchedEffect(token, initialChannelId) { refreshChannels() }
     LaunchedEffect(token, selected?.id) {
         val active = selected ?: return@LaunchedEffect
+        initialPositionRestored = false
         refreshMessages(active)
         while (true) {
             runCatching {
@@ -487,6 +493,13 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
                 }
             }
             delay(2_000)
+        }
+    }
+
+    LaunchedEffect(selected?.id, messages.size) {
+        if (selected != null && messages.isNotEmpty() && !initialPositionRestored) {
+            messageListState.scrollToItem(messages.lastIndex)
+            initialPositionRestored = true
         }
     }
 
@@ -624,7 +637,7 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
                 IconButton(onClick = { scope.launch { refreshMessages(channel) } }, modifier = Modifier.size(40.dp)) { Text("⌕", color = Color.White, style = MaterialTheme.typography.titleLarge) }
             }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) }
-            LazyColumn(Modifier.weight(1f).padding(horizontal = 16.dp), reverseLayout = false, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            LazyColumn(state = messageListState, modifier = Modifier.weight(1f).padding(horizontal = 16.dp), reverseLayout = false, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(messages, key = { it.id }) { message ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                         MessageAvatar(api, token, message.authorId, message.author)
@@ -767,16 +780,21 @@ private fun AttachmentMessage(api: CommunityApi, token: String, fileId: String, 
     var error by remember(fileId) { mutableStateOf<String?>(null) }
     var showFullImage by remember(fileId) { mutableStateOf(false) }
 
-    LaunchedEffect(fileId) {
+    LaunchedEffect(token, fileId) {
         loading = true
+        error = null
         runCatching {
-            val bytes = api.downloadFile(token, fileId)
-            val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            val bytes = withContext(Dispatchers.IO) { api.downloadFile(token, fileId) }
+            val decoded = withContext(Dispatchers.IO) {
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+            }
             if (decoded != null) {
-                image = decoded.asImageBitmap()
+                image = decoded
+                attachmentFile = null
             } else {
-                val file = File(context.cacheDir, "tako-attachment-$messageId")
-                file.writeBytes(bytes)
+                val file = withContext(Dispatchers.IO) {
+                    File(context.cacheDir, "tako-attachment-$messageId").apply { writeBytes(bytes) }
+                }
                 attachmentFile = file
             }
         }.onFailure { error = it.message ?: "Não foi possível carregar o anexo." }
@@ -847,7 +865,6 @@ private fun AttachmentMessage(api: CommunityApi, token: String, fileId: String, 
 private fun VoiceMessagePlayer(api: CommunityApi, token: String, fileId: String, messageId: Int, durationMs: Int) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val audioManager = remember(context) { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
     var player by remember(messageId) { mutableStateOf<MediaPlayer?>(null) }
     var playing by remember(messageId) { mutableStateOf(false) }
     var loading by remember(messageId) { mutableStateOf(false) }
@@ -856,17 +873,33 @@ private fun VoiceMessagePlayer(api: CommunityApi, token: String, fileId: String,
     var totalMs by remember(messageId) { mutableStateOf(durationMs.coerceAtLeast(1)) }
     val bars = remember(fileId) { List(34) { index -> 5 + ((index * 17 + index * index * 3) % 19) } }
 
+    fun safelyPause() {
+        val current = player ?: return
+        val paused = runCatching { current.pause() }.isSuccess
+        if (paused) playing = false else {
+            runCatching { current.release() }
+            player = null
+            playing = false
+            positionMs = 0
+            playbackError = "O áudio foi reiniciado porque o player perdeu o estado. Toque para reproduzir novamente."
+        }
+    }
+
     androidx.compose.runtime.DisposableEffect(player) {
+        val ownedPlayer = player
         onDispose {
-            runCatching { player?.setOnCompletionListener(null); player?.release() }
-            audioManager.mode = AudioManager.MODE_NORMAL
-            audioManager.isSpeakerphoneOn = false
+            runCatching {
+                ownedPlayer?.setOnCompletionListener(null)
+                ownedPlayer?.setOnPreparedListener(null)
+                ownedPlayer?.setOnErrorListener(null)
+                ownedPlayer?.release()
+            }
         }
     }
     LaunchedEffect(player, playing) {
         while (playing && player != null) {
             positionMs = runCatching { player?.currentPosition ?: 0 }.getOrDefault(0)
-            delay(180)
+            delay(200)
         }
     }
 
@@ -877,51 +910,73 @@ private fun VoiceMessagePlayer(api: CommunityApi, token: String, fileId: String,
         IconButton(
             onClick = {
                 if (playing) {
-                    player?.pause()
-                    playing = false
-                } else if (player != null) {
-                    player?.start()
-                    playing = true
-                } else if (!loading) {
-                    scope.launch {
-                        loading = true
-                        playbackError = null
-                        runCatching {
-                            val bytes = api.downloadFile(token, fileId)
-                            require(bytes.size > 32) { "O arquivo de áudio está vazio." }
-                            val audioFile = File(context.cacheDir, "tako-play-${messageId}.m4a")
-                            audioFile.writeBytes(bytes)
-
-                            // Voz reproduzida como mídia, no alto-falante/saída de mídia do aparelho.
-                            audioManager.mode = AudioManager.MODE_NORMAL
-                            audioManager.isSpeakerphoneOn = false
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                runCatching { audioManager.clearCommunicationDevice() }
+                    safelyPause()
+                } else {
+                    val current = player
+                    if (current != null) {
+                        val resumed = runCatching { current.start() }.isSuccess
+                        if (resumed) playing = true else {
+                            runCatching { current.release() }
+                            player = null
+                            positionMs = 0
+                            playbackError = "Não foi possível continuar este áudio. Toque novamente para recarregar."
+                        }
+                    } else if (!loading) {
+                        scope.launch {
+                            loading = true
+                            playbackError = null
+                            runCatching {
+                                val bytes = withContext(Dispatchers.IO) { api.downloadFile(token, fileId) }
+                                require(bytes.size > 128) { "O arquivo de áudio está vazio ou incompleto." }
+                                val audioFile = withContext(Dispatchers.IO) {
+                                    File(context.cacheDir, "tako-play-$messageId.m4a").apply { writeBytes(bytes) }
+                                }
+                                val next = MediaPlayer()
+                                next.setAudioAttributes(
+                                    AudioAttributes.Builder()
+                                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                                        .build()
+                                )
+                                next.setVolume(1f, 1f)
+                                next.setOnPreparedListener { prepared ->
+                                    runCatching {
+                                        totalMs = prepared.duration.coerceAtLeast(1)
+                                        prepared.start()
+                                        player = prepared
+                                        playing = true
+                                    }.onFailure {
+                                        playbackError = it.message ?: "Falha ao iniciar o áudio."
+                                        runCatching { prepared.release() }
+                                        player = null
+                                        playing = false
+                                    }
+                                    loading = false
+                                }
+                                next.setOnCompletionListener { completed ->
+                                    runCatching { completed.release() }
+                                    if (player === completed) player = null
+                                    playing = false
+                                    positionMs = 0
+                                    audioFile.delete()
+                                }
+                                next.setOnErrorListener { failed, _, _ ->
+                                    runCatching { failed.release() }
+                                    if (player === failed) player = null
+                                    playing = false
+                                    loading = false
+                                    playbackError = "O formato deste áudio não pôde ser reproduzido."
+                                    audioFile.delete()
+                                    true
+                                }
+                                next.setDataSource(audioFile.absolutePath)
+                                player = next
+                                next.prepareAsync()
+                            }.onFailure {
+                                playbackError = it.message ?: "Não foi possível reproduzir o áudio."
+                                loading = false
                             }
-                            val next = MediaPlayer()
-                            next.setAudioAttributes(
-                                AudioAttributes.Builder()
-                                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                                    .build()
-                            )
-                            next.setAudioStreamType(AudioManager.STREAM_MUSIC)
-                            next.setVolume(1f, 1f)
-                            next.setDataSource(audioFile.absolutePath)
-                            next.setOnCompletionListener { completed ->
-                                playing = false
-                                positionMs = 0
-                                runCatching { completed.release() }
-                                player = null
-                                audioFile.delete()
-                            }
-                            next.prepare()
-                            totalMs = next.duration.coerceAtLeast(1)
-                            next.start()
-                            player = next
-                            playing = true
-                        }.onFailure { playbackError = it.message ?: "Não foi possível reproduzir o áudio." }
-                        loading = false
+                        }
                     }
                 }
             },
