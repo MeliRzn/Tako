@@ -476,31 +476,96 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
     }
 
     if (selected == null) {
-        Column(Modifier.fillMaxSize().background(Color.Black).padding(horizontal = 18.dp)) {
-            Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("Mensagens", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                TextButton(onClick = { scope.launch { refreshChannels() } }) { Text("＋", style = MaterialTheme.typography.headlineMedium, color = Accent) }
-            }
-            OutlinedTextField(value = search, onValueChange = { search = it }, label = { Text("Buscar conversas") }, modifier = Modifier.fillMaxWidth(), singleLine = true, leadingIcon = { Icon(Icons.Filled.ChatBubbleOutline, null) })
-            Spacer(Modifier.height(12.dp))
-            Text("GRUPOS E CONVERSAS", style = MaterialTheme.typography.labelSmall, color = Color(0xFF8B8B96), fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-            Spacer(Modifier.height(6.dp))
-            if (loading) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Accent) }
-            else if (channels.isEmpty()) Text("Suas conversas aparecerão aqui.", color = Color(0xFF8D8D97), modifier = Modifier.padding(top = 20.dp))
-            else LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                items(channels.filter { it.name.contains(search, true) }, key = { it.id }) { channel ->
-                    Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable { selected = channel }
-                            .padding(horizontal = 8.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(Modifier.size(48.dp).clip(CircleShape).background(Raised), contentAlignment = Alignment.Center) {
-                            if (channel.communityId.isNotBlank()) Icon(Icons.Filled.Groups, contentDescription = "Grupo", tint = Accent)
-                            else Text(channel.name.firstOrNull()?.uppercase() ?: "?", color = Color.White, fontWeight = FontWeight.Bold)
+        if (selectedCommunityId.isNotBlank()) {
+            val community = communities.firstOrNull { it.id == selectedCommunityId }
+            val communityChannels = channels.filter { it.communityId == selectedCommunityId }
+            Column(Modifier.fillMaxSize().background(Color.Black).padding(horizontal = 18.dp)) {
+                Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { selectedCommunityId = "" }) { Text("‹", color = Accent, style = MaterialTheme.typography.headlineMedium) }
+                    Column(Modifier.weight(1f)) {
+                        Text(community?.name ?: "Servidor", color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                        Text("CANAIS DO SERVIDOR", color = Color(0xFF8B8B96), style = MaterialTheme.typography.labelSmall, letterSpacing = 1.sp)
+                    }
+                    TextButton(onClick = { scope.launch { refreshChannels() } }) { Text("Atualizar", color = Accent) }
+                }
+                if (communityChannels.isEmpty()) {
+                    Text("Este servidor ainda não possui canais.", color = Color(0xFF8D8D97), modifier = Modifier.padding(top = 18.dp))
+                } else {
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        items(communityChannels, key = { it.id }) { channel ->
+                            Row(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { selected = channel }
+                                    .padding(horizontal = 10.dp, vertical = 13.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Filled.Tag, null, tint = Accent, modifier = Modifier.size(22.dp))
+                                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                    Text(channel.name, color = Color.White, fontWeight = FontWeight.SemiBold)
+                                    Text(channel.mood, color = Color(0xFF8E8E99), style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
                         }
-                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                            Text(channel.name, color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                            Text(if (channel.communityId.isNotBlank()) "Grupo · ${channel.mood}" else channel.mood, color = Color(0xFF94949E), style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                    }
+                }
+            }
+        } else {
+            Column(Modifier.fillMaxSize().background(Color.Black).padding(horizontal = 18.dp)) {
+                Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Conversas", color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    TextButton(onClick = { scope.launch { refreshChannels() } }) { Text("↻", style = MaterialTheme.typography.headlineMedium, color = Accent) }
+                }
+                OutlinedTextField(value = search, onValueChange = { search = it }, label = { Text("Buscar conversas") }, modifier = Modifier.fillMaxWidth(), singleLine = true, leadingIcon = { Icon(Icons.Filled.ChatBubbleOutline, null) })
+                if (communities.isNotEmpty()) {
+                    Text("SERVIDORES", style = MaterialTheme.typography.labelSmall, color = Color(0xFF8B8B96), fontWeight = FontWeight.Bold, letterSpacing = 1.sp, modifier = Modifier.padding(top = 14.dp, bottom = 7.dp))
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                        communities.forEach { community ->
+                            Row(
+                                Modifier.clip(RoundedCornerShape(14.dp)).background(Raised).clickable { selectedCommunityId = community.id }
+                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                ServerBadge(community.name, Modifier.size(30.dp))
+                                Text(community.name, Modifier.padding(start = 8.dp), color = Color.White, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+                Text("MENSAGENS", style = MaterialTheme.typography.labelSmall, color = Color(0xFF8B8B96), fontWeight = FontWeight.Bold, letterSpacing = 1.sp, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
+                if (loading) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Accent) }
+                else {
+                    val directChannels = channels.filter { it.communityId.isBlank() && it.name.contains(search, true) }
+                    if (directChannels.isEmpty()) Text("Suas conversas aparecerão aqui.", color = Color(0xFF8D8D97), modifier = Modifier.padding(top = 20.dp))
+                    else LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        items(directChannels, key = { it.id }) { channel ->
+                            Row(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable { selected = channel }
+                                    .padding(horizontal = 8.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (channel.peerId.isNotBlank() && channel.memberCount == 2) {
+                                    MessageAvatar(api, token, channel.peerId, channel.name)
+                                } else {
+                                    Box(Modifier.size(48.dp).clip(CircleShape).background(Raised), contentAlignment = Alignment.Center) {
+                                        if (channel.memberCount > 2) Icon(Icons.Filled.Groups, contentDescription = "Grupo", tint = Accent)
+                                        else Text(channel.name.firstOrNull()?.uppercase() ?: "?", color = Color.White, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(channel.name.ifBlank { "Conversa" }, color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                        if (channel.peerVerified) Text("  ✓", color = Color(0xFF61A8FF), fontWeight = FontWeight.Bold)
+                                    }
+                                    Text(
+                                        channel.lastMessage.ifBlank { if (channel.memberCount > 2) "Grupo" else channel.mood },
+                                        color = Color(0xFF94949E), style = MaterialTheme.typography.bodySmall, maxLines = 1
+                                    )
+                                }
+                                if (channel.unreadCount > 0) {
+                                    Box(Modifier.clip(CircleShape).background(Accent).padding(horizontal = 7.dp, vertical = 3.dp)) {
+                                        Text(channel.unreadCount.toString(), color = Color.White, style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -515,8 +580,11 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
             ) {
                 TextButton(onClick = { selected = null; messages = emptyList() }) { Text("‹") }
                 Column(Modifier.weight(1f)) {
-                    Text(channel.name, color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
-                    Text(if (channel.communityId.isNotBlank()) "Grupo · ${channel.mood}" else "Conversa privada", color = Color(0xFF8E8E99), style = MaterialTheme.typography.labelSmall)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(channel.name, color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
+                        if (channel.peerVerified) Text("  ✓", color = Color(0xFF61A8FF), fontWeight = FontWeight.Bold)
+                    }
+                    Text(if (channel.communityId.isNotBlank()) "Canal · ${channel.mood}" else if (channel.memberCount > 2) "Grupo" else "Conversa privada", color = Color(0xFF8E8E99), style = MaterialTheme.typography.labelSmall)
                 }
                 if (channel.communityId.isBlank()) {
                     TextButton(onClick = {
@@ -555,10 +623,9 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
                 }
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.size(42.dp).clip(CircleShape).background(Raised).clickable { attachmentPicker.launch(arrayOf("*/*")) },
-                    contentAlignment = Alignment.Center
-                ) { Icon(Icons.Filled.Add, "Anexar arquivo", tint = Color(0xFFB3B3BD)) }
+                Box(Modifier.size(42.dp).clip(CircleShape).background(Raised).clickable { attachmentPicker.launch(arrayOf("*/*")) }, contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.Add, "Anexar arquivo", tint = Color(0xFFB3B3BD))
+                }
                 Box(
                     Modifier.size(42.dp).clip(CircleShape).background(if (isRecording) Color(0xFFB8324A) else Raised)
                         .clickable {
@@ -567,10 +634,8 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
                             else audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                         },
                     contentAlignment = Alignment.Center
-                ) {
-                    Icon(if (isRecording) Icons.Filled.Stop else Icons.Filled.Mic, if (isRecording) "Parar gravação" else "Gravar áudio", tint = Color.White)
-                }
-                OutlinedTextField(value = draft, onValueChange = { draft = it.take(4000) }, placeholder = { Text("Conversar em #${channel.name}") }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(24.dp), singleLine = false)
+                ) { Icon(if (isRecording) Icons.Filled.Stop else Icons.Filled.Mic, if (isRecording) "Parar gravação" else "Gravar áudio", tint = Color.White) }
+                OutlinedTextField(value = draft, onValueChange = { draft = it.take(4000) }, placeholder = { Text("Mensagem") }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(24.dp), singleLine = false)
                 TextButton(onClick = {
                     val text = draft.trim()
                     if (text.isNotEmpty()) scope.launch {
