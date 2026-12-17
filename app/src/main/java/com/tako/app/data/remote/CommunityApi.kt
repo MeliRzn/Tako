@@ -63,12 +63,14 @@ class CommunityApi(private val auth: AuthApi) : AutoCloseable {
         request("GET", "/v1/channels/${channelId.pathPart()}/messages?after=$after", token)
     ).items { item ->
         val author = item.optJSONObject("author")
+        val voice = item.optJSONObject("voice")
         ChatMessage(
             item.optInt("id"),
             author?.optString("name").orEmpty().ifBlank { "Pessoa" },
             item.optString("text"),
             author?.optString("id").orEmpty(),
-            item.optString("attachment")
+            item.optString("attachment"),
+            voice?.optInt("duration_ms") ?: 0
         )
     }
 
@@ -94,6 +96,12 @@ class CommunityApi(private val auth: AuthApi) : AutoCloseable {
             if (text.isNotBlank()) put("text", text)
             put("attachment", fileId)
         })
+
+    suspend fun sendVoiceAttachment(token: String, channelId: String, fileId: String, durationMs: Int) =
+        postJson("/v1/channels/${channelId.pathPart()}/messages", token, JSONObject()
+            .put("attachment", fileId)
+            .put("kind", "voice")
+            .put("duration_ms", durationMs.coerceAtLeast(0)))
 
     suspend fun uploadProfileImage(token: String, kind: String, bytes: ByteArray, mimeType: String) {
         require(kind == "avatar" || kind == "banner") { "Tipo de imagem inválido." }
@@ -262,4 +270,4 @@ private inline fun <T> JSONArray.items(transform: (JSONObject) -> T): List<T> =
 
 data class CommunityItem(val id: String, val name: String)
 data class ChannelItem(val id: String, val name: String, val mood: String, val communityId: String)
-data class ChatMessage(val id: Int, val author: String, val text: String, val authorId: String = "", val attachment: String = "")
+data class ChatMessage(val id: Int, val author: String, val text: String, val authorId: String = "", val attachment: String = "", val voiceDurationMs: Int = 0)
