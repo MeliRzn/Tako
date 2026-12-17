@@ -648,59 +648,94 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
         }
     }
 
-    incomingCall?.let { call ->
-        AlertDialog(
-            onDismissRequest = { },
-            title = { Text("Ligação recebida") },
-            text = { Text(if (call.optString("kind") == "video") "Videochamada de ${call.optString("caller")}." else "Chamada de áudio de ${call.optString("caller")}.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    pendingCall = call
-                    pendingCallAccept = true
-                    val permissions = if (call.optString("kind") == "video") {
-                        arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA)
-                    } else arrayOf(Manifest.permission.RECORD_AUDIO)
-                    callPermissionLauncher.launch(permissions)
-                }) { Text("Atender") }
+    if (incomingCall != null || outgoingCall != null || activeCall != null) {
+        val call = activeCall ?: incomingCall ?: outgoingCall!!
+        val contactName = selected?.name?.takeIf { it.isNotBlank() }
+            ?: call.optString("caller").takeIf { it.isNotBlank() }
+            ?: "Contato"
+        CallScreenOverlay(
+            contactName = contactName,
+            kind = call.optString("kind"),
+            incoming = incomingCall != null,
+            outgoing = outgoingCall != null && activeCall == null,
+            connected = activeCall != null,
+            onAccept = {
+                pendingCall = incomingCall
+                pendingCallAccept = true
+                val permissions = if (call.optString("kind") == "video") {
+                    arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA)
+                } else arrayOf(Manifest.permission.RECORD_AUDIO)
+                callPermissionLauncher.launch(permissions)
             },
-            dismissButton = {
-                TextButton(onClick = {
-                    scope.launch { runCatching { api.declineCall(token, call.optString("id")) } }
-                    incomingCall = null
-                }) { Text("Recusar") }
-            }
-        )
-    }
-    outgoingCall?.let { call ->
-        AlertDialog(
-            onDismissRequest = { },
-            title = { Text("Chamando…") },
-            text = { Text("Aguardando a outra pessoa atender.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    scope.launch { runCatching { api.endCall(token, call.optString("id")) } }
+            onDecline = {
+                scope.launch { runCatching { api.declineCall(token, call.optString("id")) } }
+                incomingCall = null
+            },
+            onCancel = {
+                scope.launch { runCatching { api.endCall(token, call.optString("id")) } }
+                outgoingCall = null
+            },
+            onHangup = {
+                scope.launch {
+                    runCatching { api.endCall(token, call.optString("id")) }
+                    runCatching { callSession.disconnect() }
+                    activeCall = null
                     outgoingCall = null
-                }) { Text("Cancelar") }
-            }
-        )
-    }
-    activeCall?.let { call ->
-        AlertDialog(
-            onDismissRequest = { },
-            title = { Text("Ligação conectada") },
-            text = { Text(if (call.optString("kind") == "video") "Videochamada em andamento." else "Chamada de áudio em andamento.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    scope.launch {
-                        runCatching { api.endCall(token, call.optString("id")) }
-                        runCatching { callSession.disconnect() }
-                        activeCall = null
-                    }
-                }) { Text("Desligar") }
+                    incomingCall = null
+                }
             }
         )
     }
     callError?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) }
+}
+
+@Composable
+private fun CallScreenOverlay(
+    contactName: String,
+    kind: String,
+    incoming: Boolean,
+    outgoing: Boolean,
+    connected: Boolean,
+    onAccept: () -> Unit,
+    onDecline: () -> Unit,
+    onCancel: () -> Unit,
+    onHangup: () -> Unit
+) {
+    Dialog(onDismissRequest = {}, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(Modifier.fillMaxSize().background(Color(0xFF08080E))) {
+            Column(
+                Modifier.align(Alignment.Center).padding(horizontal = 28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(18.dp)
+            ) {
+                Box(Modifier.size(116.dp).clip(CircleShape).background(Accent), contentAlignment = Alignment.Center) {
+                    Text(contactName.firstOrNull()?.uppercase() ?: "T", color = Color.White, style = MaterialTheme.typography.displayLarge, fontWeight = FontWeight.Bold)
+                }
+                Text(contactName, color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                Text(
+                    when {
+                        connected -> if (kind == "video") "Videochamada conectada" else "Chamada conectada"
+                        incoming -> if (kind == "video") "Videochamada recebida" else "Chamada recebida"
+                        outgoing -> "Chamando…"
+                        else -> "Conectando…"
+                    },
+                    color = Color(0xFFB8B8C5), style = MaterialTheme.typography.titleMedium
+                )
+                if (incoming) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(30.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Button(onClick = onDecline, colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color(0xFFB8324A))) { Text("Recusar") }
+                        Button(onClick = onAccept, colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color(0xFF2D9D68))) { Text("Atender") }
+                    }
+                } else {
+                    Button(
+                        onClick = if (connected) onHangup else onCancel,
+                        colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color(0xFFB8324A))
+                    ) { Text(if (connected) "Desligar" else "Cancelar chamada") }
+                }
+            }
+            Text("TAKO", Modifier.align(Alignment.BottomCenter).padding(bottom = 30.dp), color = Color(0xFF6D6D7A), style = MaterialTheme.typography.labelSmall, letterSpacing = 3.sp)
+        }
+    }
 }
 
 @Composable
