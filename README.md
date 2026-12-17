@@ -134,7 +134,7 @@ Com SMTP e `PUBLIC_URL` configurados, a confirmação de cadastro, o vínculo e 
 | Bloqueios | `PUT /v1/blocks/{user}` remove amizade e restringe DMs, consulta direta do perfil e sinalização. Não oculta mensagens de canais públicos. Desbloquear não refaz amizade. |
 | DMs | `POST /v1/dm/{user}` retorna canal existente (200) ou novo (201). `POST /v1/groups` com `{"name":"Equipe","participants":["U2","U3"]}` cria conversa de 3–10 pessoas. Não inclua o autor. Demais participantes precisam ser amigos do autor; não pode haver bloqueio entre pares. O grupo é fixo. |
 | Comunidades | `POST /v1/communities` com `name`. Convites de uso único: `POST /v1/communities/{group}/invites` → `code`, depois `POST /v1/join/{code}`. `roles` associa IDs a cargos. |
-| Canais | `GET /v1/channels` inclui DMs (`participants`), canais de comunidade (`community`) e públicos. `POST /v1/channels` com `name` (1–48), `mood` (1–20), `category` opcional (64 bytes), `community` e `minimum` opcionais. Sem comunidade é público. Não presuma ordem nas listagens. |
+| Canais | `GET /v1/channels` inclui DMs (`participants`), canais de comunidade (`community`) e públicos. `POST /v1/channels` com `name` (1–48), `mood` (1–20), `category` opcional (64 bytes), `community` e `minimum` opcionais. Sem comunidade é pessoal, visível só ao criador. Apenas o `geral` global continua compartilhado. Canais antigos sem comunidade nem dono ficam indisponíveis (dados preservados). Não presuma ordem nas listagens. |
 
 ### Seguir, amizade e selos
 
@@ -406,6 +406,12 @@ Use Bearer em todas as requisições. Após criar a comunidade, o app continua c
 - **Fórum:** publique com `POST /v1/channels/{id}/messages` e `{"text":"Como entrar?"}` sem `reply_to`. Liste raízes não removidas com `GET /v1/channels/{id}/topics?after=0` (50 por página, avance pelo último `id`). Responda na mesma rota de publicação com `reply_to` numérico. Abra `GET /v1/channels/{id}/messages/{number}/thread` para ler a discussão. Não há título separado.
 - **Voz:** chame `POST /v1/channels/{id}/meeting` sem corpo e conecte o SDK LiveKit com `url` e `token`, habilitando o microfone após permissão. Não use o fluxo de ligação DM. A sala mantém chat de apoio; o token não restringe a publicação a áudio. Sem LiveKit configurado a API retorna 503. Sair exige desconectar o SDK.
 
+## Isolamento no Android e administração
+
+Liste servidores em `/v1/communities`, seus canais em `/v1/communities/{group}/channels` e conversas privadas em `/v1/conversations`. Não use `geral` global para um servidor. Não misture listas nem caches entre contas. Ao receber 404 ou perder acesso, remova o canal da interface e do cache. `GET /v1/security` indica `admin` global (TAKO_ADMINS); isso não dá acesso a conversas nem cargo de servidor.
+
+POST `/v1/channels` com `{"community":"ID","name":"equipe","mood":"trabalho","private":true,"allowed_users":["ID_MEMBRO"],"allowed_roles":["ID_CARGO"]}`: dono e administradores da comunidade, mais membros indicados por ID ou cargo exato. Listas vazias deixam apenas a gestão. Não combine `private` com `minimum`: para hierarquia use só `minimum:"moderator"`. PATCH `/v1/channels/{id}` com nome, mood e categoria atual e `private:true` substitui ambas as listas (omissão equivale a lista vazia); `private:false` abre a todos os membros e limpa restrições. Omitir os três campos mantém o acesso. A lista por ID volta a valer se alguém sair e reentrar. A alteração não derruba uma conexão de mídia LiveKit já aberta.
+
 <!-- ROUTES -->
 ## Referência HTTP completa
 
@@ -432,7 +438,7 @@ Método e rota | Autorização | Corpo ou consulta | Sucesso | Função
 `POST /v1/resend` | Pública | email | 202 {accepted} | Reenviar confirmação
 `POST /v1/forgot` | Pública | email | 202 {accepted} | Solicitar recuperação
 `POST /v1/reset` | Pública | email code password otp? | 200 {ok} | Trocar senha com código recebido e encerrar sessões
-`GET /v1/security` | Bearer | — | 200 {email, verified, two_factor} | Estado da segurança da conta
+`GET /v1/security` | Bearer | — | 200 {admin, email, verified, two_factor} | Estado da segurança da conta
 `POST /v1/2fa/setup` | Bearer | password | 200 {secret, uri} | Iniciar TOTP
 `POST /v1/2fa/enable` | Bearer | otp | 200 {recovery_codes} | Ativar e mostrar códigos uma única vez
 `POST /v1/2fa/disable` | Bearer | password otp | 200 {ok} | Desativar e encerrar sessões
@@ -488,7 +494,7 @@ Método e rota | Autorização | Corpo ou consulta | Sucesso | Função
 Método e rota | Autorização | Corpo ou consulta | Sucesso | Função
 ---|---|---|---|---
 `GET /v1/channels` | Bearer | — | 200 Channel[] | Canais acessíveis e DMs
-`POST /v1/channels` | Bearer | name mood community? category? minimum? type? | 201 Channel | Criar canal público ou de comunidade
+`POST /v1/channels` | Bearer | name mood community? category? minimum? type? private? allowed_users? allowed_roles? | 201 Channel | Criar canal pessoal ou de comunidade
 `GET /v1/pulse` | Bearer | — | 200 mapa de integer | Mensagens nos últimos 15 minutos por canal
 `GET /v1/inbox` | Bearer | — | 200 mapa de integer | Não lidas por canal
 `GET /v1/notifications` | Bearer | — | 200 Notice[] | Últimos 100 avisos
@@ -551,7 +557,7 @@ Método e rota | Autorização | Corpo ou consulta | Sucesso | Função
 `DELETE /v1/communities/{group}/invites/{code}` | Bearer | — | 200 boolean | Admin ou dono revoga convite
 `GET /v1/communities/{group}/bans` | Bearer | — | 200 string[] | Admin ou dono lista IDs banidos
 `GET /v1/channels/{id}` | Bearer | — | 200 Channel | Detalhes do canal
-`PATCH /v1/channels/{id}` | Bearer | name mood category? | 200 Channel | Admin ou dono edita canal da comunidade; omitir categoria limpa o campo
+`PATCH /v1/channels/{id}` | Bearer | name mood category? private? allowed_users? allowed_roles? | 200 Channel | Admin ou dono edita canal da comunidade; omitir categoria limpa o campo
 `GET /v1/channels/{id}/messages/{number}` | Bearer | — | 200 Message | Consultar uma mensagem, inclusive marcador de exclusão
 `GET /v1/channels/{id}/online` | Bearer | — | 200 mapa de boolean | IDs com WebSocket ativo neste canal
 `GET /v1/channels/{id}/read` | Bearer | — | 200 integer | Último ID lido por mim, zero se não marcado

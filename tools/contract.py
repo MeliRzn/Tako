@@ -8,7 +8,7 @@ def arr(t):return {'type':'array','items':t}
 def mapping(t):return {'type':'object','additionalProperties':t}
 def ref(k):return {'$ref':'#/components/schemas/'+k}
 U=ref('User');M=ref('Message');C=ref('Channel');G=ref('Community');A=ref('Session');R=arr(ref('Record'));OK=obj(ok=B);AC=obj(accepted=B)
-schemas=dict(User=obj(id=S,name=S,followers_count=I,following_count=I,founder=B,verified=B,founder_icon=S,verified_icon=S,handle=S,created_at=D,website=S,accent=S,pronouns=S,bio=S,avatar=S,banner=S,status=S),Session=obj(user=U,token=S,refresh_token=S,device_id=S,expires_at=D),Community=obj(icon=S,id=S,name=S,roles=mapping(S)),Channel=obj(type=dict(type="string",enum=["text","forum","voice"]),id=S,name=S,mood=S,category=S,minimum=S,community=S,participants=arr(S)),Message=obj(id=I,voice=obj(duration_ms=I,type=S,size=I),text=S,author=U,sent_at=D,edited_at=D,deleted=B,pinned=B,reply_to=I,attachment=S,sticker=S,reactions=mapping(arr(S)),poll=obj(options=arr(S),votes=mapping(I),closed=B)),Record=obj(actor=S,community=S,target=S,action=S,at=D),Notice=obj(id=S,recipient=S,kind=S,**{'from':S},channel=S,message=I,at=D),Error=obj(error=S))
+schemas=dict(User=obj(id=S,name=S,followers_count=I,following_count=I,founder=B,verified=B,founder_icon=S,verified_icon=S,handle=S,created_at=D,website=S,accent=S,pronouns=S,bio=S,avatar=S,banner=S,status=S),Session=obj(user=U,token=S,refresh_token=S,device_id=S,expires_at=D),Community=obj(icon=S,id=S,name=S,roles=mapping(S)),Channel=obj(private=B,owner=S,allowed_roles=arr(S),allowed_users=arr(S),type=dict(type="string",enum=["text","forum","voice"]),id=S,name=S,mood=S,category=S,minimum=S,community=S,participants=arr(S)),Message=obj(id=I,voice=obj(duration_ms=I,type=S,size=I),text=S,author=U,sent_at=D,edited_at=D,deleted=B,pinned=B,reply_to=I,attachment=S,sticker=S,reactions=mapping(arr(S)),poll=obj(options=arr(S),votes=mapping(I),closed=B)),Record=obj(actor=S,community=S,target=S,action=S,at=D),Notice=obj(id=S,recipient=S,kind=S,**{'from':S},channel=S,message=I,at=D),Error=obj(error=S))
 for k,fields in dict(User='id name',Session='token refresh_token expires_at user device_id',Message='id text author sent_at',Channel='id name mood',Community='id name roles',Error='error').items():schemas[k]['required']=fields.split()
 schemas['Community']['properties']['custom']=mapping(obj(name=S,base=S,color=S))
 paths={};doc={'openapi':'3.0.3','info':{'title':'Tako API','version':'1.0.0','description':'API HTTP v1. Consulte INTEGRACAO.md para WebSocket, autenticação e sincronização.'},'servers':[{'url':'/'}],'security':[{'bearer':[]}],'components':{'schemas':schemas,'securitySchemes':{'bearer':{'type':'http','scheme':'bearer'}}},'paths':paths}
@@ -32,7 +32,7 @@ def add(method,path,title,result= B,fields='',status=200,public=False,query='',e
  if fields:
   if fields=='binary':body=F;mime='application/octet-stream'
   else:
-   keys=[k.rstrip('?') for k in fields.split()];required=[k for k in fields.split() if not k.endswith('?')];mime='application/json';body=obj(**{k:I if k in ('reply_to','through','choice','duration_ms','offset') else arr(S) if k in ('participants','options') else S for k in keys})
+   keys=[k.rstrip('?') for k in fields.split()];required=[k for k in fields.split() if not k.endswith('?')];mime='application/json';body=obj(**{k:B if k=="private" else I if k in ('reply_to','through','choice','duration_ms','offset') else arr(S) if k in ('participants','options','allowed_roles','allowed_users') else S for k in keys})
    if required:body['required']=required
    if path=='login':body['anyOf']=[{'required':['email']},{'required':['handle']}]
    if path.endswith('/messages'):body['anyOf']=[{'required':[x]} for x in ('text','sticker','attachment')]
@@ -59,7 +59,7 @@ add('POST','email','Vincular e-mail a conta sem endereço confirmado',AC,'email 
 add('POST','verify','Confirmar e-mail',OK,'email code',200,True)
 for path,text in [('resend','Reenviar confirmação'),('forgot','Solicitar recuperação')]:add('POST',path,text,AC,'email',202,True)
 add('POST','reset','Trocar senha com código recebido e encerrar sessões',OK,'email code password otp?',200,True)
-add('GET','security','Estado da segurança da conta',obj(email=S,verified=B,two_factor=B))
+add('GET','security','Estado da segurança da conta',obj(admin=B,email=S,verified=B,two_factor=B))
 add('POST','2fa/setup','Iniciar TOTP',obj(secret=S,uri=S),'password')
 add('POST','2fa/enable','Ativar e mostrar códigos uma única vez',obj(recovery_codes=arr(S)),'otp')
 add('POST','2fa/disable','Desativar e encerrar sessões',OK,'password otp')
@@ -88,7 +88,7 @@ for path in ('reports','audit'):add('GET',g+path,'Consultar denúncias' if path=
 add('POST',g+'reports/{user}','Denunciar membro',B,'reason',201)
 for m,p,t in [('POST','kick/{user}','Expulsar'),('PUT','bans/{user}','Banir'),('DELETE','bans/{user}','Desbanir'),('POST','transfer/{user}','Transferir propriedade'),('DELETE','membership','Sair da comunidade')]:add(m,g+p,t)
 section('Canais e atividades');c='channels/{id}/';m=c+'messages/{number}'
-add('GET','channels','Canais acessíveis e DMs',arr(C));add('POST','channels','Criar canal público ou de comunidade',C,'name mood community? category? minimum? type?',201)
+add('GET','channels','Canais acessíveis e DMs',arr(C));add('POST','channels','Criar canal pessoal ou de comunidade',C,'name mood community? category? minimum? type? private? allowed_users? allowed_roles?',201)
 add('GET','pulse','Mensagens nos últimos 15 minutos por canal',mapping(I));add('GET','inbox','Não lidas por canal',mapping(I));add('GET','notifications','Últimos 100 avisos',arr(ref('Notice')));add('DELETE','notifications/{notice}','Dispensar aviso');add('POST',c+'read','Avançar cursor de leitura',I,'through');add('PUT',c+'mute','Silenciar avisos');add('DELETE',c+'mute','Reativar avisos')
 section('Chat e mídia')
 add('GET',c+'topics','Até 50 tópicos do fórum em ordem crescente',arr(M),query='after')
@@ -115,7 +115,7 @@ add('GET',g[:-1],'Consultar comunidade da qual faço parte',G)
 add('PATCH',g[:-1],'Admin ou dono altera nome da comunidade',G,'name')
 add('GET',g+'members','Perfis de membros, sem bloqueados',arr(U));add('GET',g+'channels','Canais visíveis desta comunidade',arr(C))
 add('GET',g+'invites','Admin ou dono lista códigos ativos',arr(S));add('DELETE',g+'invites/{code}','Admin ou dono revoga convite');add('GET',g+'bans','Admin ou dono lista IDs banidos',arr(S))
-add('GET',c[:-1],'Detalhes do canal',C);add('PATCH',c[:-1],'Admin ou dono edita canal da comunidade; omitir categoria limpa o campo',C,'name mood category?')
+add('GET',c[:-1],'Detalhes do canal',C);add('PATCH',c[:-1],'Admin ou dono edita canal da comunidade; omitir categoria limpa o campo',C,'name mood category? private? allowed_users? allowed_roles?')
 add('GET',m,'Consultar uma mensagem, inclusive marcador de exclusão',M);add('GET',c+'online','IDs com WebSocket ativo neste canal',mapping(B));add('GET',c+'read','Último ID lido por mim, zero se não marcado',I)
 section('Conversas e ligações no aplicativo')
 schemas['Call']=obj(id=S,channel=S,caller=S,callee=S,kind=dict(S,enum=['audio','video']),state=dict(S,enum=['ringing','active','declined','cancelled','ended','missed']),created_at=D,expires_at=D,accepted_at=D,ended_at=D)

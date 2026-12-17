@@ -44,6 +44,17 @@ func TestSpace(t *testing.T) {
 	create := func(role string) string {
 		return "channels/" + parse(call(a.Token, "POST", "channels", `{"community":"`+group+`","minimum":"`+role+`","name":"Chat","mood":"jogo"}`, 201)).ID
 	}
+	personal := parse(call(a.Token, "POST", "channels", `{"name":"Só eu","mood":"ok"}`, 201)).ID
+	call(b.Token, "GET", "channels/"+personal, "", 404)
+	secret := parse(call(a.Token, "POST", "channels", `{"community":"`+group+`","name":"Restrito","mood":"ok","private":true}`, 201)).ID
+	if strings.Contains(call(b.Token, "GET", "channels", "", 200), secret) {
+		t.Fatal("private channel listed")
+	}
+	call(b.Token, "POST", "channels/"+secret+"/meeting", "", 404)
+	call(a.Token, "PATCH", "channels/"+secret, `{"name":"Restrito","mood":"ok","private":true,"allowed_users":["`+b.User.ID+`"]}`, 200)
+	call(b.Token, "GET", "channels/"+secret, "", 200)
+	call(a.Token, "PATCH", "channels/"+secret, `{"name":"Restrito","mood":"ok","private":true}`, 200)
+	call(b.Token, "GET", "channels/"+secret+"/messages", "", 404)
 	staff := create("moderator")
 	call(b.Token, "GET", staff+"/messages", "", 404)
 	channel := create("member")

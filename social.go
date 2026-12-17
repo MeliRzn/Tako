@@ -13,14 +13,18 @@ import (
 var ranks = map[string]int{"owner": 4, "admin": 3, "moderator": 2, "member": 1}
 
 type room struct {
-	Type     string   `json:"type,omitempty"`
-	Category string   `json:"category,omitempty"`
-	Minimum  string   `json:"minimum,omitempty"`
-	ID       string   `json:"id"`
-	Name     string   `json:"name"`
-	Mood     string   `json:"mood"`
-	Group    string   `json:"community,omitempty"`
-	Pair     []string `json:"participants,omitempty"`
+	Owner        string   `json:"owner,omitempty"`
+	Private      bool     `json:"private,omitempty"`
+	AllowedRoles []string `json:"allowed_roles,omitempty"`
+	AllowedUsers []string `json:"allowed_users,omitempty"`
+	Type         string   `json:"type,omitempty"`
+	Category     string   `json:"category,omitempty"`
+	Minimum      string   `json:"minimum,omitempty"`
+	ID           string   `json:"id"`
+	Name         string   `json:"name"`
+	Mood         string   `json:"mood"`
+	Group        string   `json:"community,omitempty"`
+	Pair         []string `json:"participants,omitempty"`
 }
 type customRole struct {
 	Name  string `json:"name"`
@@ -64,12 +68,22 @@ func (s *server) allowed(id, user string) bool {
 		return false
 	}
 	if c.Group != "" {
-		role := s.Groups[c.Group].Roles[user]
 		g := s.Groups[c.Group]
-		return role != "" && ranks[g.base(role)] >= ranks[g.base(c.Minimum)]
+		if g == nil {
+			return false
+		}
+		role := g.Roles[user]
+		level := ranks[g.base(role)]
+		if level == 0 {
+			return false
+		}
+		if c.Private {
+			return manager(g.base(role)) || slices.Contains(c.AllowedRoles, role) || slices.Contains(c.AllowedUsers, user)
+		}
+		return c.Minimum == "" || ranks[g.base(c.Minimum)] > 0 && level >= ranks[g.base(c.Minimum)]
 	}
 	if len(c.Pair) == 0 {
-		return true
+		return id == "geral" || c.Owner == user
 	}
 	if !slices.Contains(c.Pair, user) {
 		return false
@@ -83,6 +97,9 @@ func (s *server) allowed(id, user string) bool {
 }
 
 type input struct {
+	Private                                                                                                               *bool    `json:"private"`
+	AllowedRoles                                                                                                          []string `json:"allowed_roles"`
+	AllowedUsers                                                                                                          []string `json:"allowed_users"`
 	Type                                                                                                                  string
 	Duration                                                                                                              int `json:"duration_ms"`
 	Kind                                                                                                                  string
@@ -173,7 +190,7 @@ func (s *server) handle(w http.ResponseWriter, r *http.Request) {
 		}
 		s.emit(id, "message", msg, "")
 		s.dmEvent(id, "dm.message", object{"channel": id, "message": msg})
-		if code == 201 && s.Rooms[id].Group == "" && len(s.Rooms[id].Pair) == 0 {
+		if code == 201 && id == "geral" && s.Rooms[id].Group == "" && len(s.Rooms[id].Pair) == 0 {
 			webhook(id, msg)
 		}
 	}
@@ -329,6 +346,15 @@ func (s *server) apply(r *http.Request, u guest, in input) (int, any) {
 			return 400, "Tipo de canal inválido"
 		}
 		c := &room{Type: in.Type, Category: in.Category, Minimum: in.Minimum, ID: rand.Text(), Name: name, Mood: mood, Group: in.Community}
+		if in.Community == "" {
+			c.Owner = id
+			c.Private = true
+			if in.AllowedRoles != nil || in.AllowedUsers != nil {
+				return 400, "Informe a comunidade"
+			}
+		} else if !c.access(g, in) {
+			return 400, "Revise a privacidade e os membros"
+		}
 		s.Rooms[c.ID] = c
 		return 201, c
 	}
@@ -405,3 +431,28 @@ func (s *server) apply(r *http.Request, u guest, in input) (int, any) {
 	return 201, m
 }
 func manager(role string) bool { return role == "owner" || role == "admin" }
+
+// A lista explícita substitui o mínimo hierárquico, nunca o amplia implicitamente.
+func (c *room) access(g *group, in input) bool {
+	if in.Private == nil {
+		return in.AllowedRoles == nil && in.AllowedUsers == nil
+	}
+	if in.Minimum != "" || !*in.Private && (len(in.AllowedRoles) > 0 || len(in.AllowedUsers) > 0) {
+		return false
+	}
+	for _, role := range in.AllowedRoles {
+		if ranks[g.base(role)] == 0 {
+			return false
+		}
+	}
+	for _, user := range in.AllowedUsers {
+		if g.Roles[user] == "" {
+			return false
+		}
+	}
+	c.Private = *in.Private
+	c.Minimum = ""
+	c.AllowedRoles = in.AllowedRoles
+	c.AllowedUsers = in.AllowedUsers
+	return true
+}

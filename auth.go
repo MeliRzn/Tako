@@ -285,7 +285,7 @@ func (s *server) accountOp(op, h string, c credential, u guest, in authInput, r 
 		s.revoke(c.ID, "")
 		return 200, ok
 	case "security":
-		return 200, object{"email": c.Email, "verified": c.Verified, "two_factor": c.Secret != ""}
+		return 200, object{"admin": admin(c.ID), "email": c.Email, "verified": c.Verified, "two_factor": c.Secret != ""}
 	case "2fa/setup":
 		if c.Secret != "" {
 			return 409, "2FA já ativo"

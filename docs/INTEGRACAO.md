@@ -134,7 +134,7 @@ Com SMTP e `PUBLIC_URL` configurados, a confirmação de cadastro, o vínculo e 
 | Bloqueios | `PUT /v1/blocks/{user}` remove amizade e restringe DMs, consulta direta do perfil e sinalização. Não oculta mensagens de canais públicos. Desbloquear não refaz amizade. |
 | DMs | `POST /v1/dm/{user}` retorna canal existente (200) ou novo (201). `POST /v1/groups` com `{"name":"Equipe","participants":["U2","U3"]}` cria conversa de 3–10 pessoas. Não inclua o autor. Demais participantes precisam ser amigos do autor; não pode haver bloqueio entre pares. O grupo é fixo. |
 | Comunidades | `POST /v1/communities` com `name`. Convites de uso único: `POST /v1/communities/{group}/invites` → `code`, depois `POST /v1/join/{code}`. `roles` associa IDs a cargos. |
-| Canais | `GET /v1/channels` inclui DMs (`participants`), canais de comunidade (`community`) e públicos. `POST /v1/channels` com `name` (1–48), `mood` (1–20), `category` opcional (64 bytes), `community` e `minimum` opcionais. Sem comunidade é público. Não presuma ordem nas listagens. |
+| Canais | `GET /v1/channels` inclui DMs (`participants`), canais de comunidade (`community`) e públicos. `POST /v1/channels` com `name` (1–48), `mood` (1–20), `category` opcional (64 bytes), `community` e `minimum` opcionais. Sem comunidade é pessoal, visível só ao criador. Apenas o `geral` global continua compartilhado. Canais antigos sem comunidade nem dono ficam indisponíveis (dados preservados). Não presuma ordem nas listagens. |
 
 ### Seguir, amizade e selos
 

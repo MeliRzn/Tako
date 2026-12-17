@@ -172,6 +172,9 @@ func (s *server) directory(r *http.Request, id string, in input) (int, any) {
 			if !valid(name, 48) || !valid(mood, 20) || len(in.Category) > 64 {
 				return 400, "Canal inválido"
 			}
+			if in.Minimum != "" || !c.access(g, in) {
+				return 400, "Revise as permissões"
+			}
 			c.Name, c.Mood, c.Category = name, mood, in.Category
 			s.Audit[rand.Text()] = record{id, g.ID, cid, "channel:update", time.Now().UTC()}
 			return 200, c
