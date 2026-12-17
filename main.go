@@ -159,6 +159,7 @@ func routesWithMail(data *state, save func([]byte) error, send mailer) http.Hand
 	m.docs()
 	s.profileRoutes(m)
 	m.HandleFunc("GET /confirmar-email", accountPage)
+	m.HandleFunc("GET /esqueci-senha", accountPage)
 	m.HandleFunc("GET /redefinir-senha", accountPage)
 	s.extraRoutes(m)
 	s.pushRoutes(m)

@@ -6,6 +6,7 @@ Gerada por `python3 tools/contract.py`. `?` indica campo opcional. Corpos JSON, 
 
 Método e rota | Autorização | Corpo ou consulta | Sucesso | Função
 ---|---|---|---|---
+`GET /esqueci-senha` | Pública | — | 200 string | Solicitar código de recuperação por e-mail
 `GET /confirmar-email` | Pública | — | 200 string | Página HTML de confirmação de e-mail
 `GET /redefinir-senha` | Pública | — | 200 string | Página HTML de redefinição de senha
 

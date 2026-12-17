@@ -448,6 +448,39 @@
     }
   },
   "paths": {
+    "/esqueci-senha": {
+      "get": {
+        "tags": [
+          "Páginas da conta"
+        ],
+        "summary": "Solicitar código de recuperação por e-mail",
+        "operationId": "getEsqueciSenha",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Solicitar código de recuperação por e-mail",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro da API. Consulte a tabela de códigos do guia.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
     "/confirmar-email": {
       "get": {
         "tags": [

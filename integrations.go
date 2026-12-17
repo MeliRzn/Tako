@@ -111,6 +111,12 @@ func gateway(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/v1/") {
 			requests.Add(1)
+			start := time.Now()
+			defer func() {
+				if elapsed := time.Since(start); elapsed >= 750*time.Millisecond && r.Pattern != "" && !strings.HasSuffix(r.Pattern, "/live") && !strings.HasSuffix(r.Pattern, "/events") && r.URL.Query().Get("wait") != "1" {
+					log.Printf("API lenta: %s %dms", r.Pattern, elapsed.Milliseconds())
+				}
+			}()
 			if addr != "" {
 				ip := clientIP(r)
 				now := time.Now().Unix()

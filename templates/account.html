@@ -103,7 +103,7 @@
             autocomplete="email"
             type="email"
             required /></label
-        ><label
+        ><label id="codeLabel"
           >Código recebido<input
             id="code"
             spellcheck="false"
@@ -133,12 +133,22 @@
     </main>
     <script>
       const el = (id) => document.getElementById(id),
-        reset = location.pathname === "/redefinir-senha",
+        reset = location.pathname !== "/confirmar-email",
         params = new URLSearchParams(location.hash.slice(1));
       history.replaceState(null, "", location.pathname);
       el("email").value = params.get("email") || "";
       el("code").value = params.get("code") || "";
-      if (reset) {
+      let requesting = location.pathname === "/esqueci-senha";
+      function displayStep() {
+        el("codeLabel").hidden = requesting;
+        el("code").required = !requesting;
+        el("again").textContent = requesting ? "Já tenho um código" : "Enviar novo código";
+        if (requesting) {
+          el("title").textContent = "Esqueci minha senha";
+          el("hint").textContent = "Informe o e-mail confirmado da sua conta para solicitar um código válido por 20 minutos.";
+          el("submitBtn").textContent = "Solicitar código";
+          return;
+        }
         el("title").textContent = "Redefinir senha";
         el("hint").textContent =
           "Escolha uma nova senha. Todos os dispositivos serão desconectados.";
@@ -146,6 +156,7 @@
         el("recovery").hidden = false;
         el("password").required = el("repeat").required = true;
       }
+      if (reset) displayStep();
       async function send(resend) {
         const result = el("result"),
           data = { email: el("email").value.trim() };
@@ -188,6 +199,7 @@
             return;
           }
           if (resend) {
+            if (requesting) { requesting = false; displayStep(); history.replaceState(null, "", "/redefinir-senha"); }
             el("code").value = "";
             result.textContent =
               "Se o endereço for elegível, você receberá um novo código. Verifique também o spam.";
@@ -210,9 +222,14 @@
       }
       el("form").onsubmit = (e) => {
         e.preventDefault();
-        send(false);
+        send(requesting);
       };
-      el("again").onclick = () => send(true);
+      el("again").onclick = () => {
+        if (!requesting) return send(true);
+        requesting = false;
+        displayStep();
+        history.replaceState(null, "", "/redefinir-senha");
+      };
     </script>
   </body>
 </html>

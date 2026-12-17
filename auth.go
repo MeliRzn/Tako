@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
-	"encoding/json"
 	"log"
 	"maps"
 	"net/http"
@@ -124,10 +123,15 @@ func (s *server) access(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	var before []byte
+	var before *state
 	var sessions map[string]session
 	if r.Method == "POST" || r.Method == "DELETE" {
-		before, _ = json.Marshal(s.state)
+		// Account operations never modify chat history. Snapshot only the maps they write.
+		snapshot := *s.state
+		snapshot.Accounts = maps.Clone(s.Accounts)
+		snapshot.Profiles = maps.Clone(s.Profiles)
+		snapshot.Devices = maps.Clone(s.Devices)
+		before = &snapshot
 		sessions = maps.Clone(s.sessions)
 	}
 	var msg delivery
@@ -135,9 +139,7 @@ func (s *server) access(w http.ResponseWriter, r *http.Request) {
 	pendingLogin := op == "login" && status == http.StatusForbidden && msg.to != ""
 	if before != nil && (status < 400 || pendingLogin) {
 		if !s.persist() {
-			var old state
-			json.Unmarshal(before, &old)
-			s.state = &old
+			s.state = before
 			s.sessions = sessions
 			status, body = 503, "Falha ao salvar"
 		} else {

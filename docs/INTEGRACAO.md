@@ -114,6 +114,8 @@ O módulo retorna `Response`, serializa corpos JSON e coordena chamadas concorre
 
 ### Páginas de confirmação e recuperação
 
+Abra `/esqueci-senha` para pedir o código informando apenas o e-mail. Quem já tem um código pode abrir `/redefinir-senha` diretamente.
+
 Com SMTP e `PUBLIC_URL` configurados, a confirmação de cadastro, o vínculo e o reenvio usam `GET /confirmar-email`; a recuperação usa `GET /redefinir-senha`. A mensagem inclui HTML, alternativa em texto e código manual. Sem `PUBLIC_URL`, o e-mail só oferece o código. Os links carregam e-mail e código no fragmento após `#`, não na consulta HTTP. Não compartilhe esses links. A página remove o fragmento do histórico e só envia o código após ação explícita, para evitar que leitores automáticos consumam o link. Abrir diretamente a página também permite digitação manual. O formulário usa `/v1/verify` ou `/v1/reset`, respeita o segundo fator e permite pedir outro código. Após sucesso, volte ao app para login. O proxy deve encaminhar essas duas páginas à API, além de `/v1/`.
 
 ### Recuperação e 2FA
