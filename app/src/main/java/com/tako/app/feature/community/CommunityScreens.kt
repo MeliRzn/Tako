@@ -289,7 +289,7 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
             channels = allChannels.map { channel ->
                 val preview = conversationByChannel[channel.id]
                 val peer = preview?.peer
-                if (channel.communityId.isBlank() && peer != null) {
+                if (channel.communityId.isBlank() && preview != null && peer != null) {
                     channel.copy(
                         name = if (preview.memberCount > 2) channel.name.ifBlank { "Grupo" } else peer.name,
                         mood = preview.lastMessage.ifBlank { channel.mood },
