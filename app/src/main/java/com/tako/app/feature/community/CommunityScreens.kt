@@ -465,6 +465,7 @@ fun ConversationsScreen(
     val scope = rememberCoroutineScope()
     var channels by remember { mutableStateOf<List<ChannelItem>>(emptyList()) }
     var friends by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var conversations by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var selected by remember { mutableStateOf<ChannelItem?>(null) }
     var messages by remember { mutableStateOf<List<ChatMessage>>(emptyList()) }
     var draft by rememberSaveable { mutableStateOf("") }
@@ -475,6 +476,7 @@ fun ConversationsScreen(
         loading = true
         runCatching {
             channels = api.channels(token)
+            conversations = api.conversations(token)
             friends = runCatching { api.friends(token).asFriendList("friends") }.getOrDefault(emptyList())
             if (!initialChannelId.isNullOrBlank()) selected = channels.firstOrNull { it.id == initialChannelId && it.isDirectMessage }
         }.onSuccess { error = null }.onFailure { error = it.message ?: "Não foi possível carregar mensagens." }
@@ -485,15 +487,30 @@ fun ConversationsScreen(
             .onFailure { error = it.message ?: "Não foi possível carregar mensagens." }
     }
     LaunchedEffect(token, initialChannelId) { refreshChannels() }
-    val directMessages = channels.filter { it.isDirectMessage }
-    fun directMessageTitle(channel: ChannelItem): String {
-        if (channel.participants.size > 2) return channel.name.ifBlank { "Grupo" }
-        val peerId = channel.participants.firstOrNull { it != currentUserId }
-        val peer = friends.firstOrNull { it.optString("id") == peerId }
+    fun conversationChannel(row: JSONObject): JSONObject = row.optJSONObject("channel") ?: JSONObject()
+    fun directMessageTitle(row: JSONObject): String {
+        val channel = conversationChannel(row)
+        val channelName = channel.optString("name")
+        if ((channel.optJSONArray("participants")?.length() ?: 0) > 2) return channelName.ifBlank { "Grupo" }
+        val members = row.optJSONArray("members")
+        val otherMember = members?.let { list ->
+            (0 until list.length()).mapNotNull(list::optJSONObject).firstOrNull { it.optString("id") != currentUserId }
+        }
+        val peerId = otherMember?.optString("id")
+            ?: channel.optJSONArray("participants")?.let { peers ->
+                (0 until peers.length()).map { peers.optString(it) }.firstOrNull { it != currentUserId }
+            }
+        val peer = otherMember ?: friends.firstOrNull { it.optString("id") == peerId }
         return peer?.optString("name")?.takeIf(String::isNotBlank)
             ?: peer?.optString("handle")?.takeIf(String::isNotBlank)
-            ?: channel.name.takeIf { it.isNotBlank() && it != "DM" }
+            ?: channelName.takeIf { it.isNotBlank() && it != "DM" }
             ?: "Conversa"
+    }
+    fun conversationPreview(row: JSONObject): String {
+        val last = row.optJSONObject("last_message") ?: return "Inicie uma conversa"
+        val text = last.optString("text").ifBlank { "[conteúdo]" }
+        val author = last.optJSONObject("author")?.optString("name").orEmpty()
+        return if (author.isBlank()) text else "$author: $text"
     }
 
     LaunchedEffect(token, selected?.id) {
@@ -521,20 +538,26 @@ fun ConversationsScreen(
             Text("CANAIS RECENTES", style = MaterialTheme.typography.labelSmall, color = Color(0xFF8B8B96), fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             Spacer(Modifier.height(6.dp))
             if (loading) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Accent) }
-            else if (directMessages.isEmpty()) Text("Suas conversas privadas aparecerão aqui. Canais de servidores ficam na aba Comunidades.", color = Color(0xFF8D8D97), modifier = Modifier.padding(top = 20.dp))
+            else if (conversations.isEmpty()) Text("Suas conversas privadas aparecerão aqui. Canais de servidores ficam na aba Comunidades.", color = Color(0xFF8D8D97), modifier = Modifier.padding(top = 20.dp))
             else LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                items(directMessages.filter { directMessageTitle(it).contains(search, true) }, key = { it.id }) { channel ->
+                items(conversations.filter { directMessageTitle(it).contains(search, true) }, key = { conversationChannel(it).optString("id") }) { row ->
+                    val channelId = conversationChannel(row).optString("id")
+                    val channel = channels.firstOrNull { it.id == channelId }
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable { selected = channel }
-                            .padding(horizontal = 8.dp, vertical = 12.dp),
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable { if (channel != null) selected = channel }
+                            .padding(horizontal = 8.dp, vertical = 13.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(Modifier.size(48.dp).clip(CircleShape).background(Raised), contentAlignment = Alignment.Center) {
-                            Text(channel.name.firstOrNull()?.uppercase() ?: "?", color = Color.White, fontWeight = FontWeight.Bold)
+                        Box(Modifier.size(52.dp).clip(CircleShape).background(Raised), contentAlignment = Alignment.Center) {
+                            Text(directMessageTitle(row).firstOrNull()?.uppercase() ?: "?", color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
                         }
                         Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                            Text(directMessageTitle(channel), color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                            Text(if (channel.participants.size > 2) "Conversa em grupo" else "Mensagem direta", color = Color(0xFF94949E), style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                            Text(directMessageTitle(row), color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Text(conversationPreview(row), color = Color(0xFF94949E), style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                        }
+                        val unread = row.optInt("unread")
+                        if (unread > 0) Box(Modifier.clip(CircleShape).background(Accent).padding(horizontal = 8.dp, vertical = 4.dp)) {
+                            Text(unread.coerceAtMost(99).toString(), color = Color.White, style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }

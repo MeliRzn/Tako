@@ -143,6 +143,7 @@ class CommunityApi(private val auth: AuthApi) : AutoCloseable {
     ).items { it }
 
     suspend fun friends(token: String) = getJson("/v1/friends", token)
+    suspend fun conversations(token: String): List<JSONObject> = JSONArray(request("GET", "/v1/conversations", token)).items { it }
     suspend fun requestFriend(token: String, userId: String) = postJson("/v1/friends/${userId.pathPart()}", token)
     suspend fun removeFriend(token: String, userId: String) = delete("/v1/friends/${userId.pathPart()}", token)
     suspend fun blocks(token: String) = getJson("/v1/blocks", token)
