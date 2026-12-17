@@ -1,6 +1,7 @@
 package com.tako.app
 
 import android.os.Bundle
+import android.graphics.BitmapFactory
 import android.os.Build
 import android.Manifest
 import androidx.activity.ComponentActivity
@@ -60,6 +61,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -73,7 +75,6 @@ import com.tako.app.data.local.SecureSessionStore
 import com.tako.app.data.remote.AuthApi
 import com.tako.app.data.remote.AuthUser
 import com.tako.app.data.remote.CommunityApi
-import com.tako.app.feature.community.CommunitiesScreen
 import com.tako.app.feature.community.ConversationsScreen
 import com.tako.app.feature.auth.AuthScreen
 import com.tako.app.feature.auth.AuthViewModel
@@ -130,7 +131,6 @@ private fun SignedInShell(user: AuthUser, accessToken: String, communityApi: Com
         ) showNotificationPrompt = true
     }
     val destinations = listOf(
-        Destination("Comunidades", Icons.Filled.Groups),
         Destination("Conversas", Icons.Filled.ChatBubbleOutline),
         Destination("Perfil", Icons.Filled.PersonOutline),
         Destination("Ajustes", Icons.Filled.Settings)
@@ -206,12 +206,8 @@ private fun SignedInShell(user: AuthUser, accessToken: String, communityApi: Com
             }
             Box(Modifier.weight(1f)) {
                 when (selected) {
-                    0 -> CommunitiesScreen(communityApi, accessToken) { channelId ->
-                        pendingChannelId = channelId
-                        selected = 1
-                    }
-                    1 -> ConversationsScreen(communityApi, accessToken, pendingChannelId)
-                    2 -> ProfileHome(user, onLogout, communityApi, accessToken)
+                    0 -> ConversationsScreen(communityApi, accessToken, pendingChannelId)
+                    1 -> ProfileHome(user, onLogout, communityApi, accessToken)
                     else -> EmptyFeature("Ajustes", "Preferências da sua conta.", Icons.Filled.Settings)
                 }
             }
@@ -247,12 +243,41 @@ private fun CommunitiesHome() {
 @Composable
 private fun ProfileHome(user: AuthUser, onLogout: () -> Unit, api: CommunityApi, token: String) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     var displayName by remember(user.name) { mutableStateOf(user.name) }
     var bio by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
+    var avatarImage by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    var bannerImage by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
     var showEdit by remember { mutableStateOf(false) }
     var tab by remember { mutableIntStateOf(0) }
     var notice by remember { mutableStateOf<String?>(null) }
+    val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) scope.launch {
+            runCatching {
+                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("Não foi possível ler a imagem.")
+                api.uploadProfileImage(token, "avatar", bytes, context.contentResolver.getType(uri) ?: "image/jpeg")
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() ?: error("Imagem inválida.")
+            }.onSuccess { avatarImage = it; notice = "Foto de perfil atualizada." }
+                .onFailure { notice = it.message ?: "Falha ao atualizar a foto." }
+        }
+    }
+    val bannerPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) scope.launch {
+            runCatching {
+                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("Não foi possível ler a imagem.")
+                api.uploadProfileImage(token, "banner", bytes, context.contentResolver.getType(uri) ?: "image/jpeg")
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() ?: error("Imagem inválida.")
+            }.onSuccess { bannerImage = it; notice = "Banner atualizado." }
+                .onFailure { notice = it.message ?: "Falha ao atualizar o banner." }
+        }
+    }
+    LaunchedEffect(token, user.id) {
+        runCatching { api.userImage(token, user.id, "avatar") }
+            .onSuccess { bytes -> avatarImage = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }
+        runCatching { api.userImage(token, user.id, "banner") }
+            .onSuccess { bytes -> bannerImage = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }
+    }
     LaunchedEffect(token) {
         runCatching { api.getJson("/v1/me", token) as? org.json.JSONObject }
             .onSuccess { profile ->
@@ -266,13 +291,15 @@ private fun ProfileHome(user: AuthUser, onLogout: () -> Unit, api: CommunityApi,
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).background(Color.Black)) {
         Box(Modifier.fillMaxWidth().height(150.dp).background(Brush.verticalGradient(listOf(Color(0xFF20264C), Color(0xFF101117))))) {
+            bannerImage?.let { Image(bitmap = it, contentDescription = "Banner do perfil", modifier = Modifier.fillMaxWidth().height(150.dp), contentScale = ContentScale.Crop) }
             Text("TAKO PROFILE", Modifier.align(Alignment.TopEnd).padding(16.dp), color = Color(0xFFB6B9D7), style = MaterialTheme.typography.labelSmall, letterSpacing = 2.sp)
             Box(
                 Modifier.align(Alignment.BottomStart).padding(start = 22.dp, bottom = 0.dp)
                     .size(104.dp).border(6.dp, Color.Black, CircleShape).clip(CircleShape).background(Color(0xFF625BEB)),
                 contentAlignment = Alignment.Center
             ) {
-                Text(displayName.firstOrNull()?.uppercase() ?: "T", color = Color.White, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+                if (avatarImage != null) Image(bitmap = avatarImage!!, contentDescription = "Foto de perfil", modifier = Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
+                else Text(displayName.firstOrNull()?.uppercase() ?: "T", color = Color.White, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
             }
             Box(Modifier.align(Alignment.BottomStart).padding(start = 98.dp, bottom = 6.dp).size(23.dp).border(4.dp, Color.Black, CircleShape).clip(CircleShape).background(Color(0xFF43B581)))
         }
@@ -288,6 +315,10 @@ private fun ProfileHome(user: AuthUser, onLogout: () -> Unit, api: CommunityApi,
             }
             Button(onClick = { showEdit = true }, Modifier.fillMaxWidth().padding(top = 16.dp), shape = RoundedCornerShape(14.dp)) {
                 Text("✎  Editar perfil", fontWeight = FontWeight.Bold)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = { avatarPicker.launch("image/*") }, modifier = Modifier.weight(1f)) { Text("Alterar foto") }
+                TextButton(onClick = { bannerPicker.launch("image/*") }, modifier = Modifier.weight(1f)) { Text("Alterar banner") }
             }
             Row(Modifier.fillMaxWidth().padding(top = 16.dp).border(width = 0.dp, color = Color.Transparent), horizontalArrangement = Arrangement.SpaceEvenly) {
                 listOf("Principal", "Atividade", "Sobre").forEachIndexed { index, title ->
