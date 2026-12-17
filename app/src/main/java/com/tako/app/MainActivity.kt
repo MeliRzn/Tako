@@ -1,6 +1,7 @@
 package com.tako.app
 
 import android.os.Bundle
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import java.io.ByteArrayOutputStream
 import android.os.Build
