@@ -86,6 +86,7 @@ import com.tako.app.feature.community.AdminSettingsScreen
 import com.tako.app.feature.auth.AuthScreen
 import com.tako.app.feature.auth.AuthViewModel
 import com.tako.app.ui.theme.TakoTheme
+import org.json.JSONObject
 import com.tako.app.ui.components.TakoUserIdentity
 import com.tako.app.ui.components.TakoUserProfile
 
