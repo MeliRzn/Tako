@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -486,6 +487,16 @@ fun ConversationsScreen(
         runCatching { messages = api.messages(token, channel.id) }
             .onFailure { error = it.message ?: "Não foi possível carregar mensagens." }
     }
+    suspend fun openFriendDm(userId: String) {
+        runCatching { api.openDm(token, userId) }
+            .onSuccess { opened ->
+                val id = (opened as? JSONObject)?.optString("id").orEmpty()
+                refreshChannels()
+                selected = channels.firstOrNull { it.id == id }
+                if (selected == null) error = "A conversa foi criada, mas não apareceu na lista da API."
+            }
+            .onFailure { error = it.message ?: "Não foi possível iniciar a conversa." }
+    }
     LaunchedEffect(token, initialChannelId) { refreshChannels() }
     fun conversationChannel(row: JSONObject): JSONObject = row.optJSONObject("channel") ?: JSONObject()
     fun directMessageTitle(row: JSONObject): String {
@@ -533,9 +544,38 @@ fun ConversationsScreen(
                 Text("Mensagens", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 TextButton(onClick = onOpenFriends) { Text("＋", style = MaterialTheme.typography.headlineMedium, color = Accent) }
             }
-            OutlinedTextField(value = search, onValueChange = { search = it }, label = { Text("Buscar conversas") }, modifier = Modifier.fillMaxWidth(), singleLine = true, leadingIcon = { Icon(Icons.Filled.ChatBubbleOutline, null) })
-            Spacer(Modifier.height(12.dp))
-            Text("CANAIS RECENTES", style = MaterialTheme.typography.labelSmall, color = Color(0xFF8B8B96), fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            OutlinedTextField(
+                value = search,
+                onValueChange = { search = it },
+                placeholder = { Text("Buscar conversas") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                shape = RoundedCornerShape(18.dp),
+                leadingIcon = { Icon(Icons.Filled.ChatBubbleOutline, null) }
+            )
+            LazyRow(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    item {
+                        Column(Modifier.width(64.dp).clickable(onClick = onOpenFriends), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(Modifier.size(52.dp).clip(CircleShape).background(Accent), contentAlignment = Alignment.Center) {
+                                Icon(Icons.Filled.Add, "Adicionar amigo", tint = Color.White)
+                            }
+                            Text("Adicionar", color = Color(0xFFB8B8C2), style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                        }
+                    }
+                    items(friends, key = { "dm-friend:${it.optString("id")}" }) { friend ->
+                        Column(
+                            Modifier.width(64.dp).clickable { scope.launch { openFriendDm(friend.optString("id")) } },
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Box(Modifier.size(52.dp).clip(CircleShape).background(Raised), contentAlignment = Alignment.Center) {
+                                Text(friend.optString("name", friend.optString("handle", "? ")).firstOrNull()?.uppercase() ?: "?", color = Color.White, fontWeight = FontWeight.Bold)
+                            }
+                            Text(friend.optString("name", friend.optString("handle", "Amigo")), color = Color(0xFFB8B8C2), style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                        }
+                    }
+            }
+            Spacer(Modifier.height(10.dp))
+            Text("MENSAGENS DIRETAS", style = MaterialTheme.typography.labelSmall, color = Color(0xFF8B8B96), fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             Spacer(Modifier.height(6.dp))
             if (loading) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Accent) }
             else if (conversations.isEmpty()) Text("Suas conversas privadas aparecerão aqui. Canais de servidores ficam na aba Comunidades.", color = Color(0xFF8D8D97), modifier = Modifier.padding(top = 20.dp))
