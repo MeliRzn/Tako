@@ -110,7 +110,9 @@ class AuthViewModel(
     private suspend fun establish(accessToken: String, refreshToken: String, user: AuthUser) {
         val saved = withContext(Dispatchers.IO) { sessions.save(accessToken, refreshToken) }
         if (!saved) throw IllegalStateException("Não foi possível salvar a sessão com segurança neste aparelho.")
-        _state.value = AuthUiState(isLoading = false, user = user, accessToken = accessToken)
+        val freshProfile = runCatching { api.me(accessToken) }.getOrNull()
+        val currentUser = freshProfile?.let(user::mergePartial) ?: user
+        _state.value = AuthUiState(isLoading = false, user = currentUser, accessToken = accessToken)
         viewModelScope.launch(Dispatchers.IO) { runCatching { PushRegistration.refresh(appContext, accessToken) } }
     }
 

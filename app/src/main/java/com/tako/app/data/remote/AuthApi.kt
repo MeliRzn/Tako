@@ -109,9 +109,21 @@ class AuthApi(baseUrl: String) : AutoCloseable {
         id = optString("id"),
         email = optString("email"),
         username = optString("handle", optString("name")),
-        // User.verified is the social/scale badge, not email verification. Email verification is /v1/security.
-        emailVerified = optBoolean("email_verified", false),
-        name = optString("name", optString("handle"))
+        // Public User.verified is the influence badge. Email confirmation comes only from /v1/security.
+        emailVerified = if (has("email_verified") && !isNull("email_verified")) optBoolean("email_verified") else null,
+        name = optString("name", optString("handle")),
+        founder = if (has("founder") && !isNull("founder")) optBoolean("founder") else null,
+        verified = if (has("verified") && !isNull("verified")) optBoolean("verified") else null,
+        founderIcon = optString("founder_icon").takeIf(String::isNotBlank),
+        verifiedIcon = optString("verified_icon").takeIf(String::isNotBlank),
+        followersCount = if (has("followers_count") && !isNull("followers_count")) optLong("followers_count") else null,
+        followingCount = if (has("following_count") && !isNull("following_count")) optLong("following_count") else null,
+        avatar = optString("avatar").takeIf(String::isNotBlank),
+        banner = optString("banner").takeIf(String::isNotBlank),
+        accent = optString("accent").takeIf(String::isNotBlank),
+        status = optString("status").takeIf(String::isNotBlank),
+        pronouns = optString("pronouns").takeIf(String::isNotBlank),
+        website = optString("website").takeIf(String::isNotBlank)
     )
 
     override fun close() = client.close()
@@ -121,9 +133,32 @@ data class AuthUser(
     val id: String,
     val email: String,
     val username: String,
-    val emailVerified: Boolean,
-    val name: String = username
-)
+    val emailVerified: Boolean? = null,
+    val name: String = username,
+    val founder: Boolean? = null,
+    val verified: Boolean? = null,
+    val founderIcon: String? = null,
+    val verifiedIcon: String? = null,
+    val followersCount: Long? = null,
+    val followingCount: Long? = null,
+    val avatar: String? = null,
+    val banner: String? = null,
+    val accent: String? = null,
+    val status: String? = null,
+    val pronouns: String? = null,
+    val website: String? = null
+) {
+    fun mergePartial(partial: AuthUser): AuthUser = copy(
+        id = partial.id.ifBlank { id }, email = partial.email.ifBlank { email },
+        username = partial.username.ifBlank { username }, emailVerified = partial.emailVerified ?: emailVerified,
+        name = partial.name.ifBlank { name }, founder = partial.founder ?: founder,
+        verified = partial.verified ?: verified, founderIcon = partial.founderIcon ?: founderIcon,
+        verifiedIcon = partial.verifiedIcon ?: verifiedIcon, followersCount = partial.followersCount ?: followersCount,
+        followingCount = partial.followingCount ?: followingCount, avatar = partial.avatar ?: avatar,
+        banner = partial.banner ?: banner, accent = partial.accent ?: accent, status = partial.status ?: status,
+        pronouns = partial.pronouns ?: pronouns, website = partial.website ?: website
+    )
+}
 data class AuthSession(val accessToken: String, val refreshToken: String, val expiresInSeconds: Long, val user: AuthUser)
 sealed interface RegistrationResult {
     data class Session(val value: AuthSession) : RegistrationResult

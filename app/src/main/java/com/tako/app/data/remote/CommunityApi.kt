@@ -80,7 +80,7 @@ class CommunityApi(private val auth: AuthApi) : AutoCloseable {
         request("GET", "/v1/channels/${channelId.pathPart()}/messages?after=$after", token)
     ).items { item ->
         val author = item.optJSONObject("author")
-        ChatMessage(item.optInt("id"), author?.optString("name").orEmpty().ifBlank { "Pessoa" }, item.optString("text"))
+        ChatMessage(item.optInt("id"), author?.optString("name").orEmpty().ifBlank { "Pessoa" }, item.optString("text"), author?.let { JSONObject(it.toString()) } ?: JSONObject())
     }
 
     suspend fun createCommunity(token: String, name: String) =
@@ -362,4 +362,4 @@ data class ChannelItem(
 ) {
     val isDirectMessage: Boolean get() = participants.isNotEmpty()
 }
-data class ChatMessage(val id: Int, val author: String, val text: String)
+data class ChatMessage(val id: Int, val author: String, val text: String, val authorProfile: JSONObject = JSONObject())

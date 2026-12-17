@@ -86,6 +86,8 @@ import com.tako.app.feature.community.AdminSettingsScreen
 import com.tako.app.feature.auth.AuthScreen
 import com.tako.app.feature.auth.AuthViewModel
 import com.tako.app.ui.theme.TakoTheme
+import com.tako.app.ui.components.TakoUserIdentity
+import com.tako.app.ui.components.TakoUserProfile
 
 class MainActivity : ComponentActivity() {
     private var communityApi: CommunityApi? = null
@@ -265,10 +267,12 @@ private fun ProfileHome(user: AuthUser, onLogout: () -> Unit, api: CommunityApi,
     var showEdit by remember { mutableStateOf(false) }
     var tab by remember { mutableIntStateOf(0) }
     var notice by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(token) {
+    var publicProfile by remember(user.id) { mutableStateOf(org.json.JSONObject()) }
+    LaunchedEffect(token, user.id) {
         runCatching { api.getJson("/v1/me", token) as? org.json.JSONObject }
             .onSuccess { profile ->
                 profile?.let {
+                    publicProfile = JSONObject(it.toString())
                     displayName = it.optString("name", user.name)
                     bio = it.optString("bio")
                     status = it.optString("status")
@@ -329,8 +333,18 @@ private fun ProfileHome(user: AuthUser, onLogout: () -> Unit, api: CommunityApi,
         }
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
             Spacer(Modifier.height(12.dp))
-            Text(displayName, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = Color.White)
-            Text("${user.username} · TAKO", style = MaterialTheme.typography.bodyMedium, color = Color(0xFFB7B7C0))
+            val profileIdentity = remember(publicProfile.toString(), user, displayName) {
+                TakoUserProfile(
+                    id = user.id, name = displayName, username = user.username,
+                    founder = user.founder == true, verified = user.verified == true,
+                    founderIcon = user.founderIcon, verifiedIcon = user.verifiedIcon,
+                    followersCount = user.followersCount, followingCount = user.followingCount,
+                    avatar = user.avatar, banner = user.banner, accent = user.accent,
+                    status = user.status, pronouns = user.pronouns, website = user.website
+                ).mergePartial(publicProfile)
+            }
+            TakoUserIdentity(profileIdentity, fontSize = 26.sp, badgeSize = 26.dp, color = Color.White, showUsername = true)
+            Text(publicProfile.optString("status").ifBlank { "TAKO" }, style = MaterialTheme.typography.bodyMedium, color = Color(0xFFB7B7C0))
             if (user.email.isNotBlank()) Text(user.email, style = MaterialTheme.typography.bodySmall, color = Color(0xFF888894))
             Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("🎮", "🌙", "💬", "🟣").forEach { mark ->

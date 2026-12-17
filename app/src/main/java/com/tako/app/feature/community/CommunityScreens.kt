@@ -66,6 +66,8 @@ import com.tako.app.data.remote.ChatMessage
 import com.tako.app.data.remote.CommunityApi
 import com.tako.app.data.remote.CommunityItem
 import com.tako.app.data.remote.AuthApiException
+import com.tako.app.ui.components.TakoUserIdentity
+import com.tako.app.ui.components.TakoUserProfile
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
@@ -426,7 +428,7 @@ fun CommunitiesScreen(api: CommunityApi, token: String, onOpenChannel: (String) 
                             ) {
                                 ServerBadge(friend.optString("name", friend.optString("handle", "?")), Modifier.size(44.dp))
                                 Column(Modifier.padding(start = 12.dp)) {
-                                    Text(friend.optString("name", friend.optString("handle", "Amigo")), color = Color.White, fontWeight = FontWeight.SemiBold)
+                                    TakoUserIdentity(TakoUserProfile.fromJson(friend), fontSize = 16.sp, badgeSize = 17.dp, color = Color.White)
                                     Text("Abrir conversa", color = Color(0xFF8E8E99), style = MaterialTheme.typography.bodySmall)
                                 }
                             }
@@ -496,7 +498,7 @@ private fun FriendRow(friend: JSONObject, actionLabel: String, onAction: () -> U
     ) {
         ServerBadge(friend.optString("name", friend.optString("handle", "?")), Modifier.size(42.dp))
         Column(Modifier.weight(1f).padding(start = 10.dp)) {
-            Text(friend.optString("name", friend.optString("handle", "Usuário")), color = Color.White, fontWeight = FontWeight.SemiBold)
+            TakoUserIdentity(TakoUserProfile.fromJson(friend), fontSize = 16.sp, badgeSize = 17.dp, color = Color.White)
             Text("@${friend.optString("handle")}", color = Color(0xFF8E8E99), style = MaterialTheme.typography.bodySmall)
         }
         TextButton(onClick = onAction) { Text(actionLabel, color = Accent) }
@@ -684,7 +686,7 @@ fun ConversationsScreen(
                             Box(Modifier.size(52.dp).clip(CircleShape).background(Raised), contentAlignment = Alignment.Center) {
                                 Text(friend.optString("name", friend.optString("handle", "? ")).firstOrNull()?.uppercase() ?: "?", color = Color.White, fontWeight = FontWeight.Bold)
                             }
-                            Text(friend.optString("name", friend.optString("handle", "Amigo")), color = Color(0xFFB8B8C2), style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                            TakoUserIdentity(TakoUserProfile.fromJson(friend), fontSize = 11.sp, badgeSize = 12.dp, color = Color(0xFFB8B8C2))
                         }
                     }
             }
@@ -706,8 +708,11 @@ fun ConversationsScreen(
                             Text(directMessageTitle(row).firstOrNull()?.uppercase() ?: "?", color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
                         }
                         Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                            Text(directMessageTitle(row), color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            val members = row.optJSONArray("members")
+                            val peerProfile = members?.let { list -> (0 until list.length()).mapNotNull(list::optJSONObject).firstOrNull { it.optString("id") != currentUserId } }
                             val participantCount = conversationChannel(row).optJSONArray("participants")?.length() ?: 0
+                            if (participantCount <= 2 && peerProfile != null) TakoUserIdentity(TakoUserProfile.fromJson(peerProfile), modifier = Modifier.fillMaxWidth(), fontSize = 16.sp, badgeSize = 18.dp, color = Color.White)
+                            else Text(directMessageTitle(row), color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
                             Text((if (participantCount > 2) "Grupo privado · " else "Mensagem direta · ") + conversationPreview(row), color = Color(0xFF94949E), style = MaterialTheme.typography.bodySmall, maxLines = 1)
                         }
                         val unread = row.optInt("unread")
@@ -727,8 +732,11 @@ fun ConversationsScreen(
             ) {
                 TextButton(onClick = { selected = null; messages = emptyList() }) { Text("‹") }
                 Column(Modifier.weight(1f)) {
-                    Text(channel.name, color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
-                    Text(if (channel.communityId.isNotBlank()) "Servidor · ${channel.mood}" else "Conversa privada", color = Color(0xFF8E8E99), style = MaterialTheme.typography.labelSmall)
+                    val dmRow = conversations.firstOrNull { conversationChannel(it).optString("id") == channel.id }
+                    val peer = dmRow?.optJSONArray("members")?.let { list -> (0 until list.length()).mapNotNull(list::optJSONObject).firstOrNull { it.optString("id") != currentUserId } }
+                    if (channel.isDirectMessage && peer != null) TakoUserIdentity(TakoUserProfile.fromJson(peer), fontSize = 18.sp, badgeSize = 20.dp, color = Color.White)
+                    else Text(channel.name, color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
+                    Text(if (channel.communityId.isNotBlank()) "Servidor · ${channel.mood}" else if ((channel.participants.size) > 2) "Grupo privado" else "Conversa privada", color = Color(0xFF8E8E99), style = MaterialTheme.typography.labelSmall)
                 }
                 TextButton(onClick = { scope.launch { refreshMessages(channel) } }) { Text("⌕", color = Color.White, style = MaterialTheme.typography.titleLarge) }
             }
@@ -743,7 +751,10 @@ fun ConversationsScreen(
                             Text(message.author.firstOrNull()?.uppercase() ?: "?", color = Color.White, fontWeight = FontWeight.Bold)
                         }
                         Column(Modifier.padding(start = 10.dp, top = 2.dp)) {
-                            Text(message.author, color = Color.White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                            TakoUserIdentity(
+                                TakoUserProfile.fromJson(message.authorProfile).mergePartial(JSONObject().put("name", message.author)),
+                                modifier = Modifier.fillMaxWidth(), fontSize = 15.sp, badgeSize = 16.dp, color = Color.White
+                            )
                             Text(message.text.ifBlank { "[conteúdo]" }, color = Color(0xFFE1E1E7), style = MaterialTheme.typography.bodyLarge)
                         }
                     }
