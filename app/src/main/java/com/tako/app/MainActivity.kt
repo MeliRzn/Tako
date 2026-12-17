@@ -91,7 +91,9 @@ class MainActivity : ComponentActivity() {
             AuthViewModel.Factory(AuthApi(BuildConfig.API_BASE_URL), SecureSessionStore(applicationContext), applicationContext)
         )[AuthViewModel::class.java]
         communityApi = CommunityApi(AuthApi(BuildConfig.API_BASE_URL))
-        setContent { TakoTheme { TakoApp(authViewModel, communityApi!!) } }
+        val notificationChannel = intent?.data?.getQueryParameter("channel")
+        val openCalls = !intent?.data?.getQueryParameter("call").isNullOrBlank()
+        setContent { TakoTheme { TakoApp(authViewModel, communityApi!!, notificationChannel, openCalls) } }
     }
 
     override fun onDestroy() {
@@ -103,7 +105,7 @@ class MainActivity : ComponentActivity() {
 private data class Destination(val title: String, val icon: ImageVector)
 
 @Composable
-private fun TakoApp(authViewModel: AuthViewModel, communityApi: CommunityApi) {
+private fun TakoApp(authViewModel: AuthViewModel, communityApi: CommunityApi, notificationChannel: String?, openCalls: Boolean) {
     val authState by authViewModel.state.collectAsState()
     when {
         authState.isLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -116,12 +118,12 @@ private fun TakoApp(authViewModel: AuthViewModel, communityApi: CommunityApi) {
             onVerify = authViewModel::verifyEmail,
             onResendCode = authViewModel::resendVerification
         )
-        else -> SignedInShell(authState.user!!, authState.accessToken!!, communityApi, authViewModel::logout)
+        else -> SignedInShell(authState.user!!, authState.accessToken!!, communityApi, authViewModel::logout, notificationChannel, openCalls)
     }
 }
 
 @Composable
-private fun SignedInShell(user: AuthUser, accessToken: String, communityApi: CommunityApi, onLogout: () -> Unit) {
+private fun SignedInShell(user: AuthUser, accessToken: String, communityApi: CommunityApi, onLogout: () -> Unit, notificationChannel: String?, openCalls: Boolean) {
     val context = LocalContext.current
     var showNotificationPrompt by remember { mutableStateOf(false) }
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -137,7 +139,10 @@ private fun SignedInShell(user: AuthUser, accessToken: String, communityApi: Com
         Destination("Ajustes", Icons.Filled.Settings)
     )
     var selected by rememberSaveable { mutableIntStateOf(0) }
-    var pendingChannelId by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingChannelId by rememberSaveable { mutableStateOf<String?>(notificationChannel) }
+    LaunchedEffect(openCalls, notificationChannel) {
+        if (openCalls || !notificationChannel.isNullOrBlank()) selected = 0
+    }
 
     if (showNotificationPrompt) {
         AlertDialog(
