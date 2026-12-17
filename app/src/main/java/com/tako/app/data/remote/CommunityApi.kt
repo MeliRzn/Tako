@@ -53,15 +53,44 @@ class CommunityApi(private val auth: AuthApi) : AutoCloseable {
         CommunityItem(item.optString("id"), item.optString("name"))
     }
 
-    suspend fun channels(token: String): List<ChannelItem> = JSONArray(request("GET", "/v1/channels", token)).items { item ->
-        ChannelItem(item.optString("id"), item.optString("name"), item.optString("mood"), item.optString("community"))
+    suspend fun communityChannels(token: String, communityId: String): List<ChannelItem> = JSONArray(
+        request("GET", "/v1/communities/${communityId.pathPart()}/channels", token)
+    ).items { item ->
+        ChannelItem(item.optString("id"), item.optString("name"), item.optString("mood"), communityId)
+    }
+
+    /** Inbox-only channels; never use this for server channel discovery. */
+    suspend fun conversations(token: String, currentUserId: String): List<ChannelItem> = JSONArray(request("GET", "/v1/conversations", token)).items { item ->
+        val channel = item.optJSONObject("channel") ?: item
+        val members = item.optJSONArray("members") ?: item.optJSONArray("participants")
+        val peer = members?.let { array ->
+            (0 until array.length()).mapNotNull(array::optJSONObject).firstOrNull { it.optString("id") != currentUserId }
+        }
+        val rawName = channel.optString("name", channel.optString("title"))
+        val title = if (rawName.isBlank() || rawName.equals("DM", true)) peer?.optString("name").orEmpty().ifBlank { peer?.optString("handle").orEmpty().ifBlank { "Conversa" } } else rawName
+        ChannelItem(channel.optString("id"), title, channel.optString("mood"), channel.optString("community"), item.optInt("unread_count"))
     }
 
     suspend fun messages(token: String, channelId: String, after: Int = 0): List<ChatMessage> = JSONArray(
         request("GET", "/v1/channels/${channelId.pathPart()}/messages?after=$after", token)
     ).items { item ->
         val author = item.optJSONObject("author")
-        ChatMessage(item.optInt("id"), author?.optString("name").orEmpty().ifBlank { "Pessoa" }, item.optString("text"))
+        val reply = item.optJSONObject("reply_to") ?: item.optJSONObject("reply")
+        ChatMessage(
+            id = item.optInt("id"),
+            author = author?.optString("name").orEmpty().ifBlank { "Pessoa" },
+            text = item.optString("text"),
+            authorId = author?.optString("id").orEmpty().ifBlank { item.optString("author_id") },
+            createdAt = item.optString("created_at").takeIf(String::isNotBlank),
+            read = when {
+                item.has("is_read") -> item.optBoolean("is_read")
+                item.has("read") -> item.optBoolean("read")
+                item.has("read_at") -> !item.isNull("read_at") && item.optString("read_at").isNotBlank()
+                else -> null
+            },
+            replyAuthor = reply?.optJSONObject("author")?.optString("name")?.takeIf(String::isNotBlank),
+            replyText = reply?.optString("text")?.takeIf(String::isNotBlank)
+        )
     }
 
     suspend fun createCommunity(token: String, name: String) =
@@ -211,5 +240,14 @@ private inline fun <T> JSONArray.items(transform: (JSONObject) -> T): List<T> =
     (0 until length()).mapNotNull { index -> optJSONObject(index)?.let(transform) }
 
 data class CommunityItem(val id: String, val name: String)
-data class ChannelItem(val id: String, val name: String, val mood: String, val communityId: String)
-data class ChatMessage(val id: Int, val author: String, val text: String)
+data class ChannelItem(val id: String, val name: String, val mood: String, val communityId: String, val unreadCount: Int = 0)
+data class ChatMessage(
+    val id: Int,
+    val author: String,
+    val text: String,
+    val authorId: String = "",
+    val createdAt: String? = null,
+    val read: Boolean? = null,
+    val replyAuthor: String? = null,
+    val replyText: String? = null
+)

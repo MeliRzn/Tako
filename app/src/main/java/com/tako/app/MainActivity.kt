@@ -66,6 +66,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import coil.compose.AsyncImage
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
@@ -131,13 +132,14 @@ private fun SignedInShell(user: AuthUser, accessToken: String, communityApi: Com
         ) showNotificationPrompt = true
     }
     val destinations = listOf(
-        Destination("Contatos", Icons.Filled.Groups),
         Destination("Conversas", Icons.Filled.ChatBubbleOutline),
+        Destination("Servidores", Icons.Filled.Groups),
         Destination("Perfil", Icons.Filled.PersonOutline),
         Destination("Mais", Icons.Filled.Settings)
     )
     var selected by rememberSaveable { mutableIntStateOf(1) }
     var pendingChannelId by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingCommunityId by rememberSaveable { mutableStateOf<String?>(null) }
 
     if (showNotificationPrompt) {
         AlertDialog(
@@ -207,11 +209,22 @@ private fun SignedInShell(user: AuthUser, accessToken: String, communityApi: Com
             }
             Box(Modifier.weight(1f)) {
                 when (selected) {
-                    0 -> CommunitiesScreen(communityApi, accessToken) { channelId ->
+                    0 -> ConversationsScreen(
+                        api = communityApi,
+                        token = accessToken,
+                        initialChannelId = pendingChannelId,
+                        initialCommunityId = pendingCommunityId,
+                        currentUserId = user.id,
+                        onOpenCommunity = { communityId ->
+                            pendingCommunityId = communityId
+                            selected = 1
+                        }
+                    )
+                    1 -> CommunitiesScreen(communityApi, accessToken, pendingCommunityId) { channelId, communityId ->
                         pendingChannelId = channelId
-                        selected = 1
+                        pendingCommunityId = communityId
+                        selected = 0
                     }
-                    1 -> ConversationsScreen(communityApi, accessToken, pendingChannelId)
                     2 -> ProfileHome(user, onLogout, communityApi, accessToken)
                     else -> EmptyFeature("Ajustes", "Preferências da sua conta.", Icons.Filled.Settings)
                 }
@@ -245,6 +258,18 @@ private fun CommunitiesHome() {
     }
 }
 
+private fun resolveProfileAsset(reference: String?): String? {
+    val value = reference?.trim()?.takeIf(String::isNotEmpty) ?: return null
+    if (value.startsWith("https://", ignoreCase = true)) {
+        return runCatching {
+            val uri = java.net.URI(value)
+            value.takeIf { uri.scheme.equals("https", true) && !uri.host.isNullOrBlank() && uri.userInfo == null }
+        }.getOrNull()
+    }
+    if (!value.startsWith("/") || value.startsWith("//") || value.split('/').any { it == ".." }) return null
+    return BuildConfig.API_BASE_URL.trimEnd('/') + value
+}
+
 @Composable
 private fun ProfileMetric(label: String, value: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -259,10 +284,14 @@ private fun ProfileHome(user: AuthUser, onLogout: () -> Unit, api: CommunityApi,
     var displayName by remember(user.name) { mutableStateOf(user.name) }
     var bio by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
+    var avatarReference by remember { mutableStateOf<String?>(null) }
+    var bannerReference by remember { mutableStateOf<String?>(null) }
     var showEdit by remember { mutableStateOf(false) }
     var tab by remember { mutableIntStateOf(0) }
     var founder by remember { mutableStateOf(user.founder) }
     var verified by remember { mutableStateOf(user.verified) }
+    var founderIcon by remember { mutableStateOf<String?>(null) }
+    var verifiedIcon by remember { mutableStateOf<String?>(null) }
     var followersCount by remember { mutableStateOf<Long?>(user.followersCount) }
     var followingCount by remember { mutableStateOf<Long?>(user.followingCount) }
     var notice by remember { mutableStateOf<String?>(null) }
@@ -273,8 +302,12 @@ private fun ProfileHome(user: AuthUser, onLogout: () -> Unit, api: CommunityApi,
                     displayName = it.optString("name", user.name)
                     bio = it.optString("bio")
                     status = it.optString("status")
+                    avatarReference = it.optString("avatar").takeIf(String::isNotBlank)
+                    bannerReference = it.optString("banner").takeIf(String::isNotBlank)
                     founder = it.optBoolean("founder", founder)
                     verified = it.optBoolean("verified", verified)
+                    founderIcon = it.optString("founder_icon").takeIf(String::isNotBlank)
+                    verifiedIcon = it.optString("verified_icon").takeIf(String::isNotBlank)
                     if (it.has("followers_count") && !it.isNull("followers_count")) followersCount = it.optLong("followers_count")
                     if (it.has("following_count") && !it.isNull("following_count")) followingCount = it.optLong("following_count")
                 }
@@ -283,13 +316,18 @@ private fun ProfileHome(user: AuthUser, onLogout: () -> Unit, api: CommunityApi,
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).background(Color.Black)) {
         Box(Modifier.fillMaxWidth().height(150.dp).background(Brush.verticalGradient(listOf(Color(0xFF20264C), Color(0xFF101117))))) {
+            resolveProfileAsset(bannerReference)?.let { imageUrl ->
+                AsyncImage(model = imageUrl, contentDescription = "Banner de perfil", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            }
             Text("TAKO PROFILE", Modifier.align(Alignment.TopEnd).padding(16.dp), color = Color(0xFFB6B9D7), style = MaterialTheme.typography.labelSmall, letterSpacing = 2.sp)
             Box(
                 Modifier.align(Alignment.BottomStart).padding(start = 22.dp, bottom = 0.dp)
                     .size(104.dp).border(6.dp, Color.Black, CircleShape).clip(CircleShape).background(Color(0xFF625BEB)),
                 contentAlignment = Alignment.Center
             ) {
-                Text(displayName.firstOrNull()?.uppercase() ?: "T", color = Color.White, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+                val avatarUrl = resolveProfileAsset(avatarReference)
+                if (avatarUrl != null) AsyncImage(model = avatarUrl, contentDescription = "Foto de perfil", modifier = Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
+                else Text(displayName.firstOrNull()?.uppercase() ?: "T", color = Color.White, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
             }
             Box(Modifier.align(Alignment.BottomStart).padding(start = 98.dp, bottom = 6.dp).size(23.dp).border(4.dp, Color.Black, CircleShape).clip(CircleShape).background(Color(0xFF43B581)))
         }
@@ -298,10 +336,16 @@ private fun ProfileHome(user: AuthUser, onLogout: () -> Unit, api: CommunityApi,
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(displayName, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = Color.White)
-                if (founder) Text("Fundador", color = Color(0xFF161324), style = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0xFFB7ADFF)).padding(horizontal = 8.dp, vertical = 4.dp))
-                if (verified) Text("Verificado", color = Color(0xFFBFE1FF), style = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0xFF163454)).padding(horizontal = 8.dp, vertical = 4.dp))
+                if (founder) AsyncImage(
+                    model = resolveProfileAsset(founderIcon ?: "/v1/badges/founder.png"),
+                    contentDescription = "Certificado de fundador",
+                    modifier = Modifier.size(21.dp)
+                )
+                if (verified) AsyncImage(
+                    model = resolveProfileAsset(verifiedIcon ?: "/v1/badges/verified.png"),
+                    contentDescription = "Conta verificada",
+                    modifier = Modifier.size(21.dp)
+                )
             }
             Text("@${user.username}", style = MaterialTheme.typography.bodyMedium, color = Color(0xFFB7B7C0))
             if (user.email.isNotBlank()) Text(user.email, style = MaterialTheme.typography.bodySmall, color = Color(0xFF888894))
