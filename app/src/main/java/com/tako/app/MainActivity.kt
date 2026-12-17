@@ -206,7 +206,7 @@ private fun SignedInShell(user: AuthUser, accessToken: String, communityApi: Com
             }
             Box(Modifier.weight(1f)) {
                 when (selected) {
-                    0 -> ConversationsScreen(communityApi, accessToken, pendingChannelId)
+                    0 -> ConversationsScreen(communityApi, accessToken, pendingChannelId, user.id)
                     1 -> ProfileHome(user, onLogout, communityApi, accessToken)
                     else -> EmptyFeature("Ajustes", "Preferências da sua conta.", Icons.Filled.Settings)
                 }
