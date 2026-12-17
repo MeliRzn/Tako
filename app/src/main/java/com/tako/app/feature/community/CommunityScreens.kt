@@ -1,6 +1,7 @@
 package com.tako.app.feature.community
 
 import android.graphics.BitmapFactory
+import android.Manifest
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -26,9 +27,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Tag
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -66,6 +70,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import org.json.JSONObject
+import org.json.JSONArray
 
 private val Panel = Color(0xFF09090C)
 private val Raised = Color(0xFF15151A)
@@ -232,7 +237,7 @@ private fun SectionLabel(text: String) {
 }
 
 @Composable
-fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: String? = null) {
+fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: String? = null, currentUserId: String = "") {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var channels by remember { mutableStateOf<List<ChannelItem>>(emptyList()) }
@@ -242,6 +247,67 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
     var search by rememberSaveable { mutableStateOf("") }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
+    var incomingCall by remember { mutableStateOf<JSONObject?>(null) }
+    var outgoingCall by remember { mutableStateOf<JSONObject?>(null) }
+    var activeCall by remember { mutableStateOf<JSONObject?>(null) }
+    var pendingCall by remember { mutableStateOf<JSONObject?>(null) }
+    var pendingCallAccept by remember { mutableStateOf(false) }
+    var callError by remember { mutableStateOf<String?>(null) }
+    val callSession = remember(context) { LiveKitCallSession(context) }
+    val callPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+        val call = pendingCall
+        if (call != null) {
+            scope.launch {
+                val callId = call.optString("id")
+                if (grants.values.all { it }) {
+                    runCatching {
+                        if (pendingCallAccept) api.acceptCall(token, callId)
+                        val meeting = api.callMeeting(token, callId) as JSONObject
+                        callSession.connect(meeting.getString("url"), meeting.getString("token"), call.optString("kind") == "video")
+                        activeCall = call
+                        incomingCall = null
+                        outgoingCall = null
+                        callError = null
+                    }.onFailure {
+                        callError = it.message ?: "Não foi possível conectar à ligação."
+                        if (pendingCallAccept) runCatching { api.declineCall(token, callId) }
+                        else runCatching { api.endCall(token, callId) }
+                    }
+                } else {
+                    if (pendingCallAccept) runCatching { api.declineCall(token, callId) }
+                    else runCatching { api.endCall(token, callId) }
+                    callError = "Permissão de microfone/câmera negada."
+                }
+                pendingCall = null
+            }
+        }
+    }
+    LaunchedEffect(token, currentUserId) {
+        while (true) {
+            runCatching {
+                val list = api.activeCalls(token) as? JSONArray ?: JSONArray()
+                val calls = (0 until list.length()).mapNotNull { list.optJSONObject(it) }
+                incomingCall = calls.firstOrNull {
+                    it.optString("callee") == currentUserId && it.optString("state") == "ringing"
+                }
+                val outgoingId = outgoingCall?.optString("id").orEmpty()
+                if (outgoingId.isNotBlank()) {
+                    val current = calls.firstOrNull { it.optString("id") == outgoingId }
+                    if (current == null || current.optString("state") in setOf("ended", "declined", "cancelled", "missed")) {
+                        outgoingCall = null
+                    } else if (current.optString("state") == "active" && pendingCall == null && activeCall == null) {
+                        pendingCall = current
+                        pendingCallAccept = false
+                        val permissions = if (current.optString("kind") == "video") {
+                            arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA)
+                        } else arrayOf(Manifest.permission.RECORD_AUDIO)
+                        callPermissionLauncher.launch(permissions)
+                    }
+                }
+            }
+            delay(3_000)
+        }
+    }
     val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
             runCatching {
@@ -324,6 +390,22 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
                     Text(channel.name, color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
                     Text(if (channel.communityId.isNotBlank()) "Servidor · ${channel.mood}" else "Conversa privada", color = Color(0xFF8E8E99), style = MaterialTheme.typography.labelSmall)
                 }
+                if (channel.communityId.isBlank()) {
+                    TextButton(onClick = {
+                        scope.launch {
+                            runCatching { api.createCall(token, channel.id, "audio") as JSONObject }
+                                .onSuccess { outgoingCall = it; callError = null }
+                                .onFailure { error = it.message ?: "Não foi possível iniciar a ligação." }
+                        }
+                    }) { Icon(Icons.Filled.Call, contentDescription = "Ligar", tint = Accent) }
+                    TextButton(onClick = {
+                        scope.launch {
+                            runCatching { api.createCall(token, channel.id, "video") as JSONObject }
+                                .onSuccess { outgoingCall = it; callError = null }
+                                .onFailure { error = it.message ?: "Não foi possível iniciar a videochamada." }
+                        }
+                    }) { Icon(Icons.Filled.Videocam, contentDescription = "Videochamada", tint = Accent) }
+                }
                 TextButton(onClick = { scope.launch { refreshMessages(channel) } }) { Text("⌕", color = Color.White, style = MaterialTheme.typography.titleLarge) }
             }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) }
@@ -359,6 +441,60 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
             }
         }
     }
+
+    incomingCall?.let { call ->
+        AlertDialog(
+            onDismissRequest = { },
+            title = { Text("Ligação recebida") },
+            text = { Text(if (call.optString("kind") == "video") "Videochamada de ${call.optString("caller")}." else "Chamada de áudio de ${call.optString("caller")}.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingCall = call
+                    pendingCallAccept = true
+                    val permissions = if (call.optString("kind") == "video") {
+                        arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA)
+                    } else arrayOf(Manifest.permission.RECORD_AUDIO)
+                    callPermissionLauncher.launch(permissions)
+                }) { Text("Atender") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    scope.launch { runCatching { api.declineCall(token, call.optString("id")) } }
+                    incomingCall = null
+                }) { Text("Recusar") }
+            }
+        )
+    }
+    outgoingCall?.let { call ->
+        AlertDialog(
+            onDismissRequest = { },
+            title = { Text("Chamando…") },
+            text = { Text("Aguardando a outra pessoa atender.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch { runCatching { api.endCall(token, call.optString("id")) } }
+                    outgoingCall = null
+                }) { Text("Cancelar") }
+            }
+        )
+    }
+    activeCall?.let { call ->
+        AlertDialog(
+            onDismissRequest = { },
+            title = { Text("Ligação conectada") },
+            text = { Text(if (call.optString("kind") == "video") "Videochamada em andamento." else "Chamada de áudio em andamento.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        runCatching { api.endCall(token, call.optString("id")) }
+                        runCatching { callSession.disconnect() }
+                        activeCall = null
+                    }
+                }) { Text("Desligar") }
+            }
+        )
+    }
+    callError?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) }
 }
 
 @Composable
