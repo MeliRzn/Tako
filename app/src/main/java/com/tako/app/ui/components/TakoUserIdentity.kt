@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -110,7 +111,8 @@ fun TakoUserIdentity(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 text = profile.name.ifBlank { profile.username.ifBlank { "Usuário" } },
-                modifier = Modifier.weight(1f),
+                // Keep badges immediately after the name instead of pinning them to the row's far edge.
+                modifier = Modifier.widthIn(max = 250.dp),
                 color = color,
                 fontSize = fontSize,
                 fontWeight = FontWeight.SemiBold,

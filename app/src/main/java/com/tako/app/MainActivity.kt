@@ -141,12 +141,13 @@ private fun SignedInShell(user: AuthUser, accessToken: String, communityApi: Com
         ) showNotificationPrompt = true
     }
     val destinations = listOf(
-        Destination("Comunidades", Icons.Filled.Groups),
+        Destination("Contatos", Icons.Filled.Groups),
         Destination("Conversas", Icons.Filled.ChatBubbleOutline),
         Destination("Perfil", Icons.Filled.PersonOutline),
-        Destination("Ajustes", Icons.Filled.Settings)
+        Destination("Mais", Icons.Filled.Settings)
     )
-    var selected by rememberSaveable { mutableIntStateOf(0) }
+    // Open directly to the inbox; contacts and communities remain one tap away.
+    var selected by rememberSaveable { mutableIntStateOf(1) }
     var pendingChannelId by rememberSaveable { mutableStateOf<String?>(null) }
 
     if (showNotificationPrompt) {
@@ -188,8 +189,8 @@ private fun SignedInShell(user: AuthUser, accessToken: String, communityApi: Com
         }
     ) { insets ->
         Column(
-            modifier = Modifier.fillMaxSize().padding(insets).padding(horizontal = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(22.dp)
+            modifier = Modifier.fillMaxSize().padding(insets).padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
                 modifier = Modifier.padding(top = 8.dp),
@@ -197,7 +198,7 @@ private fun SignedInShell(user: AuthUser, accessToken: String, communityApi: Com
             ) {
                 Box(
                     modifier = Modifier
-                        .size(56.dp)
+                        .size(44.dp)
                         .background(Color(0xFF08080B), RoundedCornerShape(16.dp))
                         .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f), RoundedCornerShape(16.dp)),
                     contentAlignment = Alignment.Center
@@ -206,7 +207,7 @@ private fun SignedInShell(user: AuthUser, accessToken: String, communityApi: Com
                         painter = painterResource(R.drawable.tako_mascot),
                         contentDescription = "Mascote do TAKO",
                         contentScale = ContentScale.Fit,
-                        modifier = Modifier.size(54.dp)
+                        modifier = Modifier.size(42.dp)
                     )
                 }
                 Spacer(Modifier.width(12.dp))
@@ -319,12 +320,12 @@ private fun ProfileHome(user: AuthUser, onLogout: () -> Unit, api: CommunityApi,
             onSaved = { notice = it; showEdit = false }
         )
     } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).background(Color.Black)) {
-        Box(Modifier.fillMaxWidth().height(150.dp).background(Brush.verticalGradient(listOf(Color(0xFF20264C), Color(0xFF101117))))) {
+        Box(Modifier.fillMaxWidth().height(126.dp).background(Brush.verticalGradient(listOf(Color(0xFF262247), Color(0xFF101117))))) {
             bannerPreview?.let { Image(it, contentDescription = "Banner do perfil", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
             Text("TAKO PROFILE", Modifier.align(Alignment.TopEnd).padding(16.dp), color = Color(0xFFB6B9D7), style = MaterialTheme.typography.labelSmall, letterSpacing = 2.sp)
             Box(
                 Modifier.align(Alignment.BottomStart).padding(start = 22.dp, bottom = 0.dp)
-                    .size(104.dp).border(6.dp, Color.Black, CircleShape).clip(CircleShape).background(Color(0xFF625BEB)),
+                    .size(92.dp).border(6.dp, Color.Black, CircleShape).clip(CircleShape).background(Color(0xFF625BEB)),
                 contentAlignment = Alignment.Center
             ) {
                 if (avatarPreview != null) Image(avatarPreview!!, contentDescription = "Foto do perfil", modifier = Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
