@@ -1,0 +1,11 @@
+# Backend / deployment requirements for Android validation
+
+This file records only server-side requirements from backend README/OpenAPI `a273d32`; no credential belongs in the APK.
+
+1. **LiveKit service:** the API process must have `LIVEKIT_URL`, `LIVEKIT_KEY`, and `LIVEKIT_SECRET` configured in its server environment. The mobile app only asks the authenticated API for a temporary meeting response (`url`, `room`, `token`, expiry) and must never receive the API key/secret. A 503 means the server integration is not available. Real WebRTC media still needs two-device network validation.
+2. **Global admins:** `GET /v1/security.admin` is the authority; server-side `TAKO_ADMINS` must contain intended user IDs. Neither founder nor public `verified` status grants admin privileges.
+3. **Founder / influence badges:** the API profile should return `founder` and `verified` independently, plus the corresponding relative `founder_icon` and `verified_icon` when active. If server-side profile data is wrong, fix the backend roster/calculation; Android intentionally does not hard-code users or promote anyone locally.
+4. **Push:** Firebase Cloud Messaging delivery requires the backend push configuration and the app's registered installation token. The user access token is not a push token. Validate notice permissions against the current authenticated user's authorized inbox before delivery.
+5. **Images:** user profile avatar/banner and community icon references are relative resources. Protected image GETs require the user's Bearer token; public badge PNGs do not. Keep TLS enabled and serve the cache version query for updated images.
+6. **Cross-account permission tests:** the A/B/C community scenario requires three test accounts controlled by the project owner, a valid invite, and the owner to configure channel allowlists. No such test credentials were supplied to this coding session, so no fabricated identities or production permission assumptions were used.
+7. **Signing/distribution:** stable signed Release and Firebase App Distribution require the existing protected repository secrets described by the backend/app README. The branch CI Release assembly is unsigned; do not use it as a Play Store update without the production signing key.

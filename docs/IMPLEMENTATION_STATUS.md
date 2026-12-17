@@ -28,4 +28,4 @@ Updated against backend commit `a273d32` and the Android branch's current change
 
 ## Build evidence
 
-The latest workflow run is recorded by the GitHub Actions run linked in the conversation. Debug and Go backend checks passed before this update. A new workflow run is required to validate the badge tests and the Release assembly added in this change. No success should be inferred until that run completes.
+The latest workflow run is recorded by the GitHub Actions run linked in the conversation. Debug and Go backend checks passed before this update. Workflow run `50106728512` passed after the badge tests and Release assembly were added. Debug unit tests, `lintDebug`, `assembleDebug`, and `assembleRelease` all ran in that job; backend Go/PostgreSQL tests also passed. The workflow emits a debug APK artifact. Release assembly on this feature branch is unsigned (stable signed release remains restricted to `main` and configured signing secrets).
