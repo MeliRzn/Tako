@@ -256,6 +256,10 @@ private fun ProfileHome(user: AuthUser, onLogout: () -> Unit, api: CommunityApi,
     var status by remember { mutableStateOf("") }
     var avatarImage by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
     var bannerImage by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    var verified by remember { mutableStateOf(false) }
+    var founder by remember { mutableStateOf(false) }
+    var verifiedBadge by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    var founderBadge by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
     var showEdit by remember { mutableStateOf(false) }
     var tab by remember { mutableIntStateOf(0) }
     var notice by remember { mutableStateOf<String?>(null) }
@@ -302,9 +306,19 @@ private fun ProfileHome(user: AuthUser, onLogout: () -> Unit, api: CommunityApi,
                     displayName = it.optString("name", user.name)
                     bio = it.optString("bio")
                     status = it.optString("status")
+                    verified = it.optBoolean("verified", false)
+                    founder = it.optBoolean("founder", false)
                 }
             }
             .onFailure { notice = it.message }
+        verifiedBadge = if (verified) runCatching {
+            val bytes = api.badgeImage(token, "verified")
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+        }.getOrNull() else null
+        founderBadge = if (founder) runCatching {
+            val bytes = api.badgeImage(token, "founder")
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+        }.getOrNull() else null
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).background(Color.Black)) {
         Box(Modifier.fillMaxWidth().height(150.dp).background(Brush.verticalGradient(listOf(Color(0xFF20264C), Color(0xFF101117))))) {
@@ -322,7 +336,17 @@ private fun ProfileHome(user: AuthUser, onLogout: () -> Unit, api: CommunityApi,
         }
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
             Spacer(Modifier.height(12.dp))
-            Text(displayName, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = Color.White)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(displayName, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = Color.White)
+                if (verified) {
+                    if (verifiedBadge != null) Image(bitmap = verifiedBadge!!, contentDescription = "Selo verificado", modifier = Modifier.size(22.dp))
+                    else Text("✓", color = Color(0xFF61A8FF), fontWeight = FontWeight.ExtraBold)
+                }
+                if (founder) {
+                    if (founderBadge != null) Image(bitmap = founderBadge!!, contentDescription = "Selo fundador", modifier = Modifier.size(22.dp))
+                    else Text("✦", color = Color(0xFFFFD36A), fontWeight = FontWeight.ExtraBold)
+                }
+            }
             Text("${user.username} · TAKO", style = MaterialTheme.typography.bodyMedium, color = Color(0xFFB7B7C0))
             if (user.email.isNotBlank()) Text(user.email, style = MaterialTheme.typography.bodySmall, color = Color(0xFF888894))
             Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
