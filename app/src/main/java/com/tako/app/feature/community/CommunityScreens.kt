@@ -3,6 +3,7 @@ package com.tako.app.feature.community
 import android.graphics.BitmapFactory
 import android.Manifest
 import android.content.pm.PackageManager
+import android.content.Intent
 import android.media.MediaPlayer
 import android.media.MediaRecorder
 import android.os.Build
@@ -11,6 +12,7 @@ import java.io.File
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -482,12 +484,10 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
                             Text(message.author, color = Color.White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                             if (message.voiceDurationMs > 0 && message.attachment.isNotBlank()) {
                                 VoiceMessagePlayer(api, token, message.attachment, message.id, message.voiceDurationMs)
+                            } else if (message.attachment.isNotBlank()) {
+                                AttachmentMessage(api, token, message.attachment, message.id)
                             } else {
-                                Text(
-                                    message.text.ifBlank { if (message.attachment.isNotBlank()) "📎 Anexo enviado" else "[conteúdo]" },
-                                    color = Color(0xFFE1E1E7),
-                                    style = MaterialTheme.typography.bodyLarge
-                                )
+                                Text(message.text.ifBlank { "[conteúdo]" }, color = Color(0xFFE1E1E7), style = MaterialTheme.typography.bodyLarge)
                             }
                         }
                     }
@@ -575,6 +575,43 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
         )
     }
     callError?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) }
+}
+
+@Composable
+private fun AttachmentMessage(api: CommunityApi, token: String, fileId: String, messageId: Int) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var image by remember(fileId) { mutableStateOf<ImageBitmap?>(null) }
+    var loading by remember(fileId) { mutableStateOf(false) }
+    var error by remember(fileId) { mutableStateOf<String?>(null) }
+    Column {
+        if (image != null) {
+            Image(bitmap = image!!, contentDescription = "Imagem anexada", modifier = Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(14.dp)), contentScale = ContentScale.Crop)
+        }
+        TextButton(
+            onClick = {
+                if (!loading) scope.launch {
+                    loading = true
+                    runCatching {
+                        val bytes = api.downloadFile(token, fileId)
+                        val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                        if (decoded != null) {
+                            image = decoded.asImageBitmap()
+                        } else {
+                            val file = File(context.cacheDir, "tako-attachment-$messageId")
+                            file.writeBytes(bytes)
+                            val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+                            val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "*/*")
+                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            context.startActivity(intent)
+                        }
+                    }.onFailure { error = it.message ?: "Não foi possível abrir o anexo." }
+                    loading = false
+                }
+            }
+        ) { Text(if (loading) "Baixando…" else if (image != null) "Imagem carregada" else "📎 Abrir anexo", color = Accent) }
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+    }
 }
 
 @Composable
