@@ -124,18 +124,30 @@ fun CommunitiesScreen(api: CommunityApi, token: String, onOpenChannel: (String) 
     LaunchedEffect(token) {
         selectedCommunityId = ""
         channels = emptyList()
+        friends = emptyList()
+        incomingFriends = emptyList()
+        showCreateChannel = false
+        editingChannel = null
+        privateChannel = false
+        allowedUserIds = emptySet()
+        allowedRoleNames = emptySet()
         reload()
     }
     LaunchedEffect(token, selectedCommunityId) {
         if (selectedCommunityId.isNotBlank() && selectedCommunityId != MANAGE_SERVERS) {
-            loading = true
-            runCatching { api.communityChannels(token, selectedCommunityId) }
-                .onSuccess { channels = it; error = null }
-                .onFailure {
-                    channels = emptyList()
-                    error = it.message ?: "Não foi possível carregar os canais deste servidor."
-                }
-            loading = false
+            var firstLoad = true
+            while (true) {
+                if (firstLoad) loading = true
+                runCatching { api.communityChannels(token, selectedCommunityId) }
+                    .onSuccess { channels = it; error = null }
+                    .onFailure {
+                        if ((it as? AuthApiException)?.statusCode == 403 || (it as? AuthApiException)?.statusCode == 404) channels = emptyList()
+                        error = it.message ?: "Não foi possível carregar os canais deste servidor."
+                    }
+                loading = false
+                firstLoad = false
+                delay(15_000)
+            }
         } else channels = emptyList()
     }
     fun selectCommunity(id: String) {
