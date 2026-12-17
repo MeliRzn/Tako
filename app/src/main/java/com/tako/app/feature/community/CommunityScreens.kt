@@ -4,9 +4,11 @@ import android.graphics.BitmapFactory
 import android.Manifest
 import android.content.pm.PackageManager
 import android.content.Intent
+import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.MediaRecorder
 import android.media.RingtoneManager
+import android.media.ToneGenerator
 import android.os.Build
 import java.io.File
 
@@ -29,6 +31,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -73,6 +77,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.tako.app.data.remote.ChannelItem
 import com.tako.app.data.remote.ChatMessage
 import com.tako.app.data.remote.CommunityApi
@@ -252,6 +258,8 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var channels by remember { mutableStateOf<List<ChannelItem>>(emptyList()) }
+    var communities by remember { mutableStateOf<List<CommunityItem>>(emptyList()) }
+    var selectedCommunityId by rememberSaveable { mutableStateOf("") }
     var selected by remember { mutableStateOf<ChannelItem?>(null) }
     var messages by remember { mutableStateOf<List<ChatMessage>>(emptyList()) }
     var draft by rememberSaveable { mutableStateOf("") }
@@ -272,9 +280,25 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
         loading = true
         runCatching {
             val allChannels = api.channels(token)
-            val directOrder = runCatching { api.conversationOrder(token) }.getOrDefault(emptyList())
-                .withIndex().associate { it.value to it.index }
-            channels = allChannels.sortedWith(
+            communities = api.communities(token)
+            val conversations = runCatching { api.conversationDetails(token, currentUserId) }.getOrDefault(emptyList())
+            val conversationByChannel = conversations.associateBy { it.channelId }
+            val directOrder = conversations.withIndex().associate { it.value.channelId to it.index }
+            channels = allChannels.map { channel ->
+                val preview = conversationByChannel[channel.id]
+                val peer = preview?.peer
+                if (channel.communityId.isBlank() && peer != null) {
+                    channel.copy(
+                        name = if (preview.memberCount > 2) channel.name.ifBlank { "Grupo" } else peer.name,
+                        mood = preview.lastMessage.ifBlank { channel.mood },
+                        peerId = if (preview.memberCount == 2) peer.id else "",
+                        peerVerified = peer.verified,
+                        memberCount = preview.memberCount,
+                        lastMessage = preview.lastMessage,
+                        unreadCount = preview.unread
+                    )
+                } else channel
+            }.sortedWith(
                 compareBy<ChannelItem> { if (it.communityId.isBlank()) 0 else 1 }
                     .thenBy { directOrder[it.id] ?: Int.MAX_VALUE }
                     .thenBy { it.name.lowercase() }
@@ -299,6 +323,20 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
         ringtone?.play()
         onDispose { ringtone?.stop() }
     }
+    LaunchedEffect(outgoingCall?.optString("id"), activeCall?.optString("id")) {
+        if (outgoingCall != null && activeCall == null) {
+            val tone = ToneGenerator(AudioManager.STREAM_VOICE_CALL, 75)
+            try {
+                while (outgoingCall != null && activeCall == null) {
+                    tone.startTone(ToneGenerator.TONE_SUP_RINGTONE, 2_000)
+                    delay(3_000)
+                }
+            } finally {
+                tone.stopTone()
+                tone.release()
+            }
+        }
+    }
     fun beginVoiceRecording() {
         runCatching {
             val output = File(context.cacheDir, "tako-voice-${System.currentTimeMillis()}.m4a")
@@ -320,19 +358,25 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
     fun finishVoiceRecording(channel: ChannelItem) {
         val currentRecorder = recorder ?: return
         val output = recordingFile ?: return
-        val duration = (System.currentTimeMillis() - recordingStartedAt).toInt().coerceAtLeast(0)
-        runCatching { currentRecorder.stop() }
+        val duration = (System.currentTimeMillis() - recordingStartedAt).toInt()
+        val stopped = runCatching { currentRecorder.stop() }.isSuccess
         currentRecorder.release()
         recorder = null
         recordingFile = null
         isRecording = false
+        if (!stopped || duration < 300) {
+            output.delete()
+            error = "Gravação muito curta ou inválida. Grave por pelo menos um segundo."
+            return
+        }
         scope.launch {
             runCatching {
                 val bytes = output.readBytes()
-                val metadata = api.uploadFile(token, channel.id, bytes)
+                require(bytes.size > 32) { "O áudio ficou vazio. Tente gravar novamente." }
+                val metadata = api.uploadFile(token, channel.id, bytes, "audio/mp4")
                 val fileId = metadata.optString("id")
                 require(fileId.isNotBlank()) { "A API não retornou o identificador do áudio." }
-                api.sendVoiceAttachment(token, channel.id, fileId, duration)
+                api.sendVoiceAttachment(token, channel.id, fileId, duration.coerceIn(1, 600_000))
             }.onSuccess { refreshMessages(channel); error = null }
                 .onFailure { error = it.message ?: "Não foi possível enviar o áudio." }
             output.delete()
