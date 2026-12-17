@@ -188,6 +188,16 @@ class CommunityApi(private val auth: AuthApi) : AutoCloseable {
     suspend fun createMeeting(token: String, channelId: String) =
         postJson("/v1/channels/${channelId.pathPart()}/meeting", token)
 
+    suspend fun createCall(token: String, dmId: String, kind: String) =
+        postJson("/v1/dms/${dmId.pathPart()}/calls", token, JSONObject().put("kind", kind))
+
+    suspend fun activeCalls(token: String) = getJson("/v1/calls?active=1", token)
+    suspend fun call(token: String, callId: String) = getJson("/v1/calls/${callId.pathPart()}", token)
+    suspend fun acceptCall(token: String, callId: String) = postJson("/v1/calls/${callId.pathPart()}/accept", token)
+    suspend fun declineCall(token: String, callId: String) = postJson("/v1/calls/${callId.pathPart()}/decline", token)
+    suspend fun endCall(token: String, callId: String) = postJson("/v1/calls/${callId.pathPart()}/end", token)
+    suspend fun callMeeting(token: String, callId: String) = postJson("/v1/calls/${callId.pathPart()}/meeting", token)
+
     suspend fun communityAudit(token: String, communityId: String) = getJson("/v1/communities/${communityId.pathPart()}/audit", token)
     suspend fun communityReports(token: String, communityId: String) = getJson("/v1/communities/${communityId.pathPart()}/reports", token)
     suspend fun reportMember(token: String, communityId: String, userId: String, reason: String) = postJson(
