@@ -4,6 +4,7 @@ import android.graphics.BitmapFactory
 import android.Manifest
 import android.content.pm.PackageManager
 import android.content.Intent
+import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.MediaPlayer
@@ -44,6 +45,8 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Groups
@@ -759,35 +762,70 @@ private fun AttachmentMessage(api: CommunityApi, token: String, fileId: String, 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var image by remember(fileId) { mutableStateOf<ImageBitmap?>(null) }
-    var loading by remember(fileId) { mutableStateOf(false) }
+    var loading by remember(fileId) { mutableStateOf(true) }
     var error by remember(fileId) { mutableStateOf<String?>(null) }
-    Column {
+    var showFullImage by remember(fileId) { mutableStateOf(false) }
+
+    LaunchedEffect(fileId) {
+        loading = true
+        runCatching {
+            val bytes = api.downloadFile(token, fileId)
+            val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            if (decoded != null) {
+                image = decoded.asImageBitmap()
+            } else {
+                loading = false
+                val file = File(context.cacheDir, "tako-attachment-$messageId")
+                file.writeBytes(bytes)
+                val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+                val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "*/*")
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                context.startActivity(intent)
+            }
+        }.onFailure { error = it.message ?: "Não foi possível carregar o anexo." }
+        loading = false
+    }
+
+    Column(Modifier.width(260.dp)) {
         if (image != null) {
-            Image(bitmap = image!!, contentDescription = "Imagem anexada", modifier = Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(14.dp)), contentScale = ContentScale.Crop)
-        }
-        TextButton(
-            onClick = {
-                if (!loading) scope.launch {
-                    loading = true
+            Image(
+                bitmap = image!!,
+                contentDescription = "Imagem enviada",
+                modifier = Modifier.fillMaxWidth().height(210.dp).clip(RoundedCornerShape(14.dp))
+                    .clickable { showFullImage = true },
+                contentScale = ContentScale.Crop
+            )
+        } else if (loading) {
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Raised).padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                CircularProgressIndicator(Modifier.size(20.dp), color = Accent, strokeWidth = 2.dp)
+                Text("  Carregando imagem…", color = Color.White, style = MaterialTheme.typography.bodySmall)
+            }
+        } else if (error != null) {
+            TextButton(onClick = {
+                error = null
+                loading = true
+                scope.launch {
                     runCatching {
                         val bytes = api.downloadFile(token, fileId)
                         val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-                        if (decoded != null) {
-                            image = decoded.asImageBitmap()
-                        } else {
-                            val file = File(context.cacheDir, "tako-attachment-$messageId")
-                            file.writeBytes(bytes)
-                            val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
-                            val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "*/*")
-                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                            context.startActivity(intent)
-                        }
-                    }.onFailure { error = it.message ?: "Não foi possível abrir o anexo." }
+                        if (decoded != null) image = decoded.asImageBitmap()
+                    }.onFailure { error = it.message ?: "Falha ao carregar arquivo." }
                     loading = false
                 }
-            }
-        ) { Text(if (loading) "Baixando…" else if (image != null) "Imagem carregada" else "📎 Abrir anexo", color = Accent) }
+            }) { Text("📎 Tentar abrir anexo novamente", color = Accent) }
+        }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+    }
+
+    if (showFullImage && image != null) {
+        Dialog(onDismissRequest = { showFullImage = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Box(Modifier.fillMaxSize().background(Color.Black).clickable { showFullImage = false }, contentAlignment = Alignment.Center) {
+                Image(bitmap = image!!, contentDescription = "Imagem em tela cheia", modifier = Modifier.fillMaxWidth(), contentScale = ContentScale.Fit)
+            }
+        }
     }
 }
 
@@ -795,47 +833,106 @@ private fun AttachmentMessage(api: CommunityApi, token: String, fileId: String, 
 private fun VoiceMessagePlayer(api: CommunityApi, token: String, fileId: String, messageId: Int, durationMs: Int) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val audioManager = remember(context) { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
     var player by remember(messageId) { mutableStateOf<MediaPlayer?>(null) }
     var playing by remember(messageId) { mutableStateOf(false) }
     var loading by remember(messageId) { mutableStateOf(false) }
+    var playbackError by remember(messageId) { mutableStateOf<String?>(null) }
+    var positionMs by remember(messageId) { mutableStateOf(0) }
+    var totalMs by remember(messageId) { mutableStateOf(durationMs.coerceAtLeast(1)) }
+    val bars = remember(fileId) { List(34) { index -> 5 + ((index * 17 + index * index * 3) % 19) } }
+
     androidx.compose.runtime.DisposableEffect(player) {
-        onDispose { runCatching { player?.release() } }
-    }
-    TextButton(onClick = {
-        if (playing) {
-            player?.pause()
-            playing = false
-        } else if (player != null) {
-            player?.start()
-            playing = true
-        } else if (!loading) {
-            scope.launch {
-                loading = true
-                runCatching {
-                    val bytes = api.downloadFile(token, fileId)
-                    val audioFile = File(context.cacheDir, "tako-play-${messageId}.m4a")
-                    audioFile.writeBytes(bytes)
-                    val next = MediaPlayer()
-                    next.setDataSource(audioFile.absolutePath)
-                    next.setOnCompletionListener {
-                        playing = false
-                        player = null
-                        audioFile.delete()
-                    }
-                    next.prepare()
-                    next.start()
-                    player = next
-                    playing = true
-                }
-                loading = false
-            }
+        onDispose {
+            runCatching { player?.setOnCompletionListener(null); player?.release() }
+            audioManager.mode = AudioManager.MODE_NORMAL
+            audioManager.isSpeakerphoneOn = false
         }
-    }) {
-        Text(
-            when { loading -> "Carregando áudio…"; playing -> "Ⅱ  Pausar áudio"; else -> "▶  Ouvir áudio · ${(durationMs / 1000).coerceAtLeast(1)}s" },
-            color = Accent
-        )
     }
+    LaunchedEffect(player, playing) {
+        while (playing && player != null) {
+            positionMs = runCatching { player?.currentPosition ?: 0 }.getOrDefault(0)
+            delay(180)
+        }
+    }
+
+    Row(
+        Modifier.fillMaxWidth().width(290.dp).clip(RoundedCornerShape(18.dp)).background(Raised).padding(horizontal = 8.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconButton(
+            onClick = {
+                if (playing) {
+                    player?.pause()
+                    playing = false
+                } else if (player != null) {
+                    player?.start()
+                    playing = true
+                } else if (!loading) {
+                    scope.launch {
+                        loading = true
+                        playbackError = null
+                        runCatching {
+                            val bytes = api.downloadFile(token, fileId)
+                            require(bytes.size > 32) { "O arquivo de áudio está vazio." }
+                            val audioFile = File(context.cacheDir, "tako-play-${messageId}.m4a")
+                            audioFile.writeBytes(bytes)
+
+                            // Voz reproduzida como mídia, no alto-falante/saída de mídia do aparelho.
+                            audioManager.mode = AudioManager.MODE_NORMAL
+                            audioManager.isSpeakerphoneOn = false
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                runCatching { audioManager.clearCommunicationDevice() }
+                            }
+                            val next = MediaPlayer()
+                            next.setAudioAttributes(
+                                AudioAttributes.Builder()
+                                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                                    .build()
+                            )
+                            next.setAudioStreamType(AudioManager.STREAM_MUSIC)
+                            next.setVolume(1f, 1f)
+                            next.setDataSource(audioFile.absolutePath)
+                            next.setOnCompletionListener { completed ->
+                                playing = false
+                                positionMs = 0
+                                runCatching { completed.release() }
+                                player = null
+                                audioFile.delete()
+                            }
+                            next.prepare()
+                            totalMs = next.duration.coerceAtLeast(1)
+                            next.start()
+                            player = next
+                            playing = true
+                        }.onFailure { playbackError = it.message ?: "Não foi possível reproduzir o áudio." }
+                        loading = false
+                    }
+                }
+            },
+            modifier = Modifier.size(42.dp)
+        ) {
+            if (loading) CircularProgressIndicator(Modifier.size(22.dp), color = Accent, strokeWidth = 2.dp)
+            else Icon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, contentDescription = if (playing) "Pausar áudio" else "Reproduzir áudio", tint = Accent, modifier = Modifier.size(29.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Row(Modifier.fillMaxWidth().height(30.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                bars.forEachIndexed { index, height ->
+                    val played = index.toFloat() / bars.size <= positionMs.toFloat() / totalMs.coerceAtLeast(1)
+                    Box(
+                        Modifier.weight(1f).height(height.dp).clip(RoundedCornerShape(2.dp))
+                            .background(if (played) Accent else Color(0xFF777783))
+                    )
+                }
+            }
+            Text(
+                "${positionMs / 60000}:${((positionMs / 1000) % 60).toString().padStart(2, '0')} / ${totalMs / 60000}:${((totalMs / 1000) % 60).toString().padStart(2, '0')}",
+                color = Color(0xFFB9B9C4), style = MaterialTheme.typography.labelSmall
+            )
+        }
+    }
+    playbackError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
 }
 
 @Composable
