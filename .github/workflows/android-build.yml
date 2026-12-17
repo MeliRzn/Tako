@@ -61,6 +61,25 @@ jobs:
           fi
           exit "$result"
 
+      - name: Report unit test failure details
+        if: ${{ failure() }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          found = False
+          for path in glob.glob('app/build/test-results/testDebugUnitTest/*.xml'):
+              root = ET.parse(path).getroot()
+              for case in root.iter('testcase'):
+                  for failure in list(case):
+                      if failure.tag in ('failure', 'error'):
+                          found = True
+                          message = (failure.get('message') or failure.text or 'failure').replace('%', '%25').replace('\\r', '%0D').replace('\\n', '%0A')
+                          print(f"::error title=Unit test failure::{case.get('classname')}.{case.get('name')}: {message}")
+          if not found:
+              print('No JUnit XML failure details were written.')
+          PY
+
       - name: Preserve Gradle diagnostics
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
