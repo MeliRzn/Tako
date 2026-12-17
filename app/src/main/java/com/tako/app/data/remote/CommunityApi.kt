@@ -50,17 +50,31 @@ class CommunityApi(private val auth: AuthApi) : AutoCloseable {
     suspend fun delete(path: String, token: String) = JSONObjectOrArray(request("DELETE", path, token))
 
     suspend fun communities(token: String): List<CommunityItem> = JSONArray(request("GET", "/v1/communities", token)).items { item ->
-        CommunityItem(item.optString("id"), item.optString("name"))
+        val roles = item.optJSONObject("roles")
+        val custom = item.optJSONObject("custom")
+        val availableRoles = mutableListOf<String>()
+        roles?.keys()?.forEach { key -> roles.optString(key).takeIf(String::isNotBlank)?.let(availableRoles::add) }
+        custom?.keys()?.forEach { key -> key.takeIf(String::isNotBlank)?.let(availableRoles::add) }
+        CommunityItem(item.optString("id"), item.optString("name"), item.optString("icon"), availableRoles.distinct())
     }
 
-    suspend fun channels(token: String): List<ChannelItem> = JSONArray(request("GET", "/v1/channels", token)).items { item ->
-        ChannelItem(
-            item.optString("id"), item.optString("name"), item.optString("mood"),
-            item.optString("community"), item.optString("category"),
-            item.optJSONArray("participants")?.let { peers -> (0 until peers.length()).map { index -> peers.optString(index) } } ?: emptyList(),
-            item.optString("type", "text")
-        )
-    }
+    suspend fun communityChannels(token: String, communityId: String): List<ChannelItem> = JSONArray(
+        request("GET", "/v1/communities/${communityId.pathPart()}/channels", token)
+    ).items(::channelItem)
+
+    suspend fun communityMembers(token: String, communityId: String): List<JSONObject> = JSONArray(
+        request("GET", "/v1/communities/${communityId.pathPart()}/members", token)
+    ).items { it }
+
+    suspend fun channelDetails(token: String, channelId: String): ChannelItem =
+        channelItem(getJson("/v1/channels/${channelId.pathPart()}", token) as JSONObject)
+
+    suspend fun patchChannel(token: String, channelId: String, body: JSONObject) =
+        patchJson("/v1/channels/${channelId.pathPart()}", token, body)
+
+    suspend fun adminStats(token: String) = getJson("/v1/admin/stats", token)
+    suspend fun adminReports(token: String) = getJson("/v1/admin/reports", token)
+    suspend fun resolveAdminReport(token: String, reportId: String) = delete("/v1/admin/reports/${reportId.pathPart()}", token)
 
     suspend fun messages(token: String, channelId: String, after: Int = 0): List<ChatMessage> = JSONArray(
         request("GET", "/v1/channels/${channelId.pathPart()}/messages?after=$after", token)
@@ -85,11 +99,18 @@ class CommunityApi(private val auth: AuthApi) : AutoCloseable {
         communityId: String? = null,
         category: String? = null,
         minimumRole: String? = null,
-        type: String = "text"
+        type: String = "text",
+        isPrivate: Boolean = false,
+        allowedUsers: List<String> = emptyList(),
+        allowedRoles: List<String> = emptyList()
     ) = postJson("/v1/channels", token, JSONObject().put("name", name).put("mood", mood).put("type", type).apply {
         if (!communityId.isNullOrBlank()) put("community", communityId)
         if (!category.isNullOrBlank()) put("category", category)
-        if (!minimumRole.isNullOrBlank()) put("minimum", minimumRole)
+        if (isPrivate) {
+            put("private", true)
+            put("allowed_users", JSONArray(allowedUsers))
+            put("allowed_roles", JSONArray(allowedRoles))
+        } else if (!minimumRole.isNullOrBlank()) put("minimum", minimumRole)
     })
 
     suspend fun sendMessage(token: String, channelId: String, text: String) =
@@ -317,7 +338,16 @@ private fun JSONObjectOrArray(raw: String): Any = runCatching { JSONObject(raw) 
 private inline fun <T> JSONArray.items(transform: (JSONObject) -> T): List<T> =
     (0 until length()).mapNotNull { index -> optJSONObject(index)?.let(transform) }
 
-data class CommunityItem(val id: String, val name: String)
+private fun channelItem(item: JSONObject) = ChannelItem(
+    item.optString("id"), item.optString("name"), item.optString("mood"),
+    item.optString("community"), item.optString("category"),
+    item.optJSONArray("participants")?.let { peers -> (0 until peers.length()).map { peers.optString(it) } } ?: emptyList(),
+    item.optString("type", "text"), item.optBoolean("private"),
+    item.optJSONArray("allowed_users")?.let { values -> (0 until values.length()).map { values.optString(it) } } ?: emptyList(),
+    item.optJSONArray("allowed_roles")?.let { values -> (0 until values.length()).map { values.optString(it) } } ?: emptyList()
+)
+
+data class CommunityItem(val id: String, val name: String, val icon: String = "", val roleNames: List<String> = emptyList())
 data class ChannelItem(
     val id: String,
     val name: String,
@@ -325,7 +355,10 @@ data class ChannelItem(
     val communityId: String,
     val category: String = "",
     val participants: List<String> = emptyList(),
-    val type: String = "text"
+    val type: String = "text",
+    val isPrivate: Boolean = false,
+    val allowedUsers: List<String> = emptyList(),
+    val allowedRoles: List<String> = emptyList()
 ) {
     val isDirectMessage: Boolean get() = participants.isNotEmpty()
 }

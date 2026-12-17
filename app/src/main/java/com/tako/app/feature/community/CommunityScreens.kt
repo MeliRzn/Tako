@@ -28,11 +28,13 @@ import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.Forum
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -63,9 +65,11 @@ import com.tako.app.data.remote.ChannelItem
 import com.tako.app.data.remote.ChatMessage
 import com.tako.app.data.remote.CommunityApi
 import com.tako.app.data.remote.CommunityItem
+import com.tako.app.data.remote.AuthApiException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 
 private val Panel = Color(0xFF09090C)
@@ -91,7 +95,14 @@ fun CommunitiesScreen(api: CommunityApi, token: String, onOpenChannel: (String) 
     var showCreateChannel by remember { mutableStateOf(false) }
     var newChannelName by rememberSaveable { mutableStateOf("") }
     var privateChannel by rememberSaveable { mutableStateOf(false) }
+    var newChannelMood by rememberSaveable { mutableStateOf("geral") }
+    var newChannelCategory by rememberSaveable { mutableStateOf("") }
+    var memberSearch by rememberSaveable { mutableStateOf("") }
+    var serverMembers by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var allowedUserIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var allowedRoleNames by remember { mutableStateOf<Set<String>>(emptySet()) }
     var selectedChannelType by rememberSaveable { mutableStateOf("text") }
+    var editingChannel by remember { mutableStateOf<ChannelItem?>(null) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -99,7 +110,7 @@ fun CommunitiesScreen(api: CommunityApi, token: String, onOpenChannel: (String) 
         loading = true
         runCatching {
             communities = api.communities(token)
-            channels = api.channels(token)
+            if (selectedCommunityId.isBlank() || selectedCommunityId == MANAGE_SERVERS) channels = emptyList()
             runCatching { api.friends(token) }.onSuccess { relations ->
                 friends = relations.asFriendList("friends")
                 incomingFriends = relations.asFriendList("incoming")
@@ -110,9 +121,39 @@ fun CommunitiesScreen(api: CommunityApi, token: String, onOpenChannel: (String) 
         }.onFailure { error = it.message ?: "Não foi possível carregar os servidores." }
         loading = false
     }
-    LaunchedEffect(token) { reload() }
+    LaunchedEffect(token) {
+        selectedCommunityId = ""
+        channels = emptyList()
+        reload()
+    }
+    LaunchedEffect(token, selectedCommunityId) {
+        if (selectedCommunityId.isNotBlank() && selectedCommunityId != MANAGE_SERVERS) {
+            loading = true
+            runCatching { api.communityChannels(token, selectedCommunityId) }
+                .onSuccess { channels = it; error = null }
+                .onFailure {
+                    channels = emptyList()
+                    error = it.message ?: "Não foi possível carregar os canais deste servidor."
+                }
+            loading = false
+        } else channels = emptyList()
+    }
+    fun selectCommunity(id: String) {
+        if (id != selectedCommunityId) channels = emptyList()
+        selectedCommunityId = id
+    }
     val selectedCommunity = communities.firstOrNull { it.id == selectedCommunityId }
+    LaunchedEffect(showCreateChannel, selectedCommunityId, token) {
+        if (showCreateChannel && selectedCommunityId.isNotBlank()) {
+            serverMembers = runCatching { api.communityMembers(token, selectedCommunityId) }.getOrDefault(emptyList())
+        }
+    }
     val communityChannels = channels.filter { it.communityId == selectedCommunityId }
+    editingChannel?.let { channel ->
+        ChannelAccessEditDialog(api, token, selectedCommunityId, channel, selectedCommunity?.roleNames.orEmpty(),
+            onClose = { editingChannel = null },
+            onSaved = { scope.launch { runCatching { api.communityChannels(token, selectedCommunityId) }.onSuccess { channels = it }.onFailure { error = it.message } } })
+    }
 
     if (showCreateChannel && selectedCommunity != null) {
         AlertDialog(
@@ -128,14 +169,40 @@ fun CommunitiesScreen(api: CommunityApi, token: String, onOpenChannel: (String) 
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
+                    OutlinedTextField(value = newChannelMood, onValueChange = { newChannelMood = it.take(20) }, label = { Text("Descrição curta (mood)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = newChannelCategory, onValueChange = { newChannelCategory = it.take(64) }, label = { Text("Categoria (opcional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Text("Tipo de canal", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     ChannelTypeOption("text", "Texto", "Chat por mensagens", Icons.Filled.Tag, true, selectedChannelType == "text") { selectedChannelType = "text" }
                     ChannelTypeOption("voice", "Voz", "Conversa de voz em tempo real", Icons.Filled.VolumeUp, true, selectedChannelType == "voice") { selectedChannelType = "voice" }
                     ChannelTypeOption("forum", "Fórum", "Tópicos e discussões", Icons.Filled.Forum, true, selectedChannelType == "forum") { selectedChannelType = "forum" }
-                    Text("Canais privados ficam visíveis para moderadores e cargos superiores.", style = MaterialTheme.typography.bodySmall, color = Color(0xFF92929D))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Canal privado", modifier = Modifier.weight(1f))
-                        Switch(checked = privateChannel, onCheckedChange = { privateChannel = it })
+                        Column(Modifier.weight(1f)) {
+                            Text("Canal privado")
+                            Text("Sem permissões extras, só proprietário e administradores terão acesso.", style = MaterialTheme.typography.bodySmall, color = Color(0xFF92929D))
+                        }
+                        Switch(checked = privateChannel, onCheckedChange = { privateChannel = it; allowedUserIds = emptySet(); allowedRoleNames = emptySet() })
+                    }
+                    if (privateChannel) {
+                        Text("Cargos autorizados", style = MaterialTheme.typography.titleSmall)
+                        selectedCommunity.roleNames.forEach { role ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(checked = role in allowedRoleNames, onCheckedChange = { checked -> allowedRoleNames = if (checked) allowedRoleNames + role else allowedRoleNames - role })
+                                Text(role)
+                            }
+                        }
+                        Text("Membros autorizados", style = MaterialTheme.typography.titleSmall)
+                        OutlinedTextField(memberSearch, { memberSearch = it }, label = { Text("Buscar membros") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        Column(Modifier.height(150.dp)) {
+                            serverMembers.filter { memberSearch.isBlank() || it.optString("name").contains(memberSearch, true) || it.optString("handle").contains(memberSearch, true) }
+                                .forEach { member ->
+                                    val userId = member.optString("id")
+                                    if (userId.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Checkbox(checked = userId in allowedUserIds, onCheckedChange = { checked -> allowedUserIds = if (checked) allowedUserIds + userId else allowedUserIds - userId })
+                                        Text(member.optString("name", member.optString("handle", "Membro")), modifier = Modifier.weight(1f))
+                                        TextButton(onClick = { allowedUserIds = if (userId in allowedUserIds) allowedUserIds - userId else allowedUserIds + userId }) { Text(if (userId in allowedUserIds) "Remover" else "Adicionar") }
+                                    }
+                                }
+                        }
                     }
                 }
             },
@@ -149,10 +216,13 @@ fun CommunitiesScreen(api: CommunityApi, token: String, onOpenChannel: (String) 
                                 api.createChannel(
                                     token = token,
                                     name = channelName,
-                                    mood = "text",
+                                    mood = newChannelMood.trim().ifBlank { "geral" },
                                     communityId = selectedCommunity.id,
-                                    minimumRole = if (privateChannel) "moderator" else null,
-                                    type = selectedChannelType
+                                    category = newChannelCategory.trim().ifBlank { null },
+                                    type = selectedChannelType,
+                                    isPrivate = privateChannel,
+                                    allowedUsers = allowedUserIds.toList(),
+                                    allowedRoles = allowedRoleNames.toList()
                                 )
                             }.onSuccess {
                                 newChannelName = ""
@@ -179,7 +249,7 @@ fun CommunitiesScreen(api: CommunityApi, token: String, onOpenChannel: (String) 
                 Modifier.size(48.dp).clip(RoundedCornerShape(16.dp))
                     .background(if (selectedCommunityId.isBlank()) Accent else Raised)
                     .border(1.dp, if (selectedCommunityId.isBlank()) Accent else Edge, RoundedCornerShape(16.dp))
-                    .clickable { selectedCommunityId = "" },
+                    .clickable { selectCommunity("") },
                 contentAlignment = Alignment.Center
             ) { Icon(Icons.Filled.ChatBubbleOutline, null, tint = Color.White) }
             Box(Modifier.size(40.dp, 1.dp).background(Edge))
@@ -191,7 +261,7 @@ fun CommunitiesScreen(api: CommunityApi, token: String, onOpenChannel: (String) 
                             .clip(if (active) RoundedCornerShape(15.dp) else CircleShape)
                             .background(if (active) Accent else Raised)
                             .border(1.dp, if (active) Accent else Edge, if (active) RoundedCornerShape(15.dp) else CircleShape)
-                            .clickable { selectedCommunityId = item.id },
+                            .clickable { selectCommunity(item.id) },
                         contentAlignment = Alignment.Center
                     ) {
                         Text(item.name.firstOrNull()?.uppercase() ?: "?", color = Color.White, fontWeight = FontWeight.Bold)
@@ -199,7 +269,7 @@ fun CommunitiesScreen(api: CommunityApi, token: String, onOpenChannel: (String) 
                 }
                 item {
                     Box(
-                        Modifier.size(46.dp).clip(CircleShape).background(Raised).clickable { selectedCommunityId = MANAGE_SERVERS },
+                        Modifier.size(46.dp).clip(CircleShape).background(Raised).clickable { selectCommunity(MANAGE_SERVERS) },
                         contentAlignment = Alignment.Center
                     ) { Icon(Icons.Filled.Add, "Criar servidor", tint = Color(0xFF83D9A1)) }
                 }
@@ -253,9 +323,11 @@ fun CommunitiesScreen(api: CommunityApi, token: String, onOpenChannel: (String) 
                                         .padding(horizontal = 10.dp, vertical = 12.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
+                                    if (channel.isPrivate) Icon(Icons.Filled.Lock, "Canal privado", tint = Color(0xFF858591), modifier = Modifier.size(16.dp))
                                     Icon(when (channel.type) { "voice" -> Icons.Filled.VolumeUp; "forum" -> Icons.Filled.Forum; else -> Icons.Filled.Tag }, null, tint = Color(0xFF858591), modifier = Modifier.size(20.dp))
                                     Text(channel.name, Modifier.padding(start = 10.dp).weight(1f), color = Color(0xFFD5D5DD), style = MaterialTheme.typography.bodyLarge)
                                     Text(channel.mood, color = Color(0xFF777780), style = MaterialTheme.typography.labelSmall)
+                                    TextButton(onClick = { editingChannel = channel }) { Text("⋮", color = Color(0xFF858591)) }
                                 }
                             }
                         }
@@ -354,7 +426,7 @@ fun CommunitiesScreen(api: CommunityApi, token: String, onOpenChannel: (String) 
                         items(communities, key = { it.id }) { item ->
                             Row(
                                 Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Raised)
-                                    .clickable { selectedCommunityId = item.id }.padding(14.dp),
+                                    .clickable { selectCommunity(item.id) }.padding(14.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 ServerBadge(item.name, Modifier.size(44.dp))
@@ -373,9 +445,7 @@ fun CommunitiesScreen(api: CommunityApi, token: String, onOpenChannel: (String) 
                                         if (newCommunityId.isBlank()) {
                                             error = "O servidor foi criado, mas a API não retornou seu identificador."
                                         } else {
-                                            selectedCommunityId = newCommunityId
-                                            runCatching { api.createChannel(token, "geral", "text", newCommunityId) }
-                                                .onFailure { error = "Servidor criado. Não foi possível criar #geral: ${it.message ?: "erro da API"}" }
+                                            selectCommunity(newCommunityId)
                                         }
                                         reload()
                                     }
@@ -478,16 +548,32 @@ fun ConversationsScreen(
     suspend fun refreshChannels() {
         loading = true
         runCatching {
-            channels = api.channels(token)
             conversations = api.conversations(token)
+            channels = conversations.mapNotNull { row ->
+                val ch = row.optJSONObject("channel") ?: return@mapNotNull null
+                val peers = ch.optJSONArray("participants")?.let { values -> (0 until values.length()).map { values.optString(it) } } ?: emptyList()
+                ChannelItem(ch.optString("id"), ch.optString("name"), ch.optString("mood"), ch.optString("community"), ch.optString("category"), peers, ch.optString("type", "text"))
+            }
             friends = runCatching { api.friends(token).asFriendList("friends") }.getOrDefault(emptyList())
-            if (!initialChannelId.isNullOrBlank()) selected = channels.firstOrNull { it.id == initialChannelId }
+            if (!initialChannelId.isNullOrBlank()) {
+                selected = channels.firstOrNull { it.id == initialChannelId }
+                    ?: runCatching { api.channelDetails(token, initialChannelId) }.getOrNull()
+            }
         }.onSuccess { error = null }.onFailure { error = it.message ?: "Não foi possível carregar mensagens." }
         loading = false
     }
     suspend fun refreshMessages(channel: ChannelItem) {
-        runCatching { messages = api.messages(token, channel.id) }
-            .onFailure { error = it.message ?: "Não foi possível carregar mensagens." }
+        runCatching { api.messages(token, channel.id) }
+            .onSuccess { messages = it }
+            .onFailure { failure ->
+                val status = (failure as? AuthApiException)?.statusCode
+                if (status == 403 || status == 404) {
+                    messages = emptyList()
+                    selected = null
+                    runCatching { refreshChannels() }
+                }
+                error = failure.message ?: "Não foi possível carregar mensagens."
+            }
     }
     suspend fun openFriendDm(userId: String) {
         runCatching { api.openDm(token, userId) }
@@ -499,7 +585,11 @@ fun ConversationsScreen(
             }
             .onFailure { error = it.message ?: "Não foi possível iniciar a conversa." }
     }
-    LaunchedEffect(token, initialChannelId) { refreshChannels() }
+    LaunchedEffect(token) {
+        channels = emptyList(); conversations = emptyList(); messages = emptyList(); selected = null
+        refreshChannels()
+    }
+    LaunchedEffect(token, initialChannelId) { if (!initialChannelId.isNullOrBlank()) refreshChannels() }
     fun conversationChannel(row: JSONObject): JSONObject = row.optJSONObject("channel") ?: JSONObject()
     fun directMessageTitle(row: JSONObject): String {
         val channel = conversationChannel(row)
@@ -529,11 +619,21 @@ fun ConversationsScreen(
     LaunchedEffect(token, selected?.id) {
         val active = selected ?: return@LaunchedEffect
         refreshMessages(active)
-        while (true) {
+        while (selected?.id == active.id) {
+            val access = runCatching { api.channelDetails(token, active.id) }
+            val status = (access.exceptionOrNull() as? AuthApiException)?.statusCode
+            if (status == 403 || status == 404) {
+                messages = emptyList()
+                selected = null
+                error = "Seu acesso a esta conversa foi removido."
+                break
+            }
             runCatching {
-                api.liveEvents(token, active.id).collect { raw ->
+                withTimeoutOrNull(10_000) {
+                    api.liveEvents(token, active.id).collect { raw ->
                     val type = runCatching { JSONObject(raw).optString("type") }.getOrDefault("")
                     if (type == "message") refreshMessages(active)
+                    }
                 }
             }
             delay(2_000)
@@ -595,7 +695,8 @@ fun ConversationsScreen(
                         }
                         Column(Modifier.weight(1f).padding(start = 12.dp)) {
                             Text(directMessageTitle(row), color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                            Text(conversationPreview(row), color = Color(0xFF94949E), style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                            val participantCount = conversationChannel(row).optJSONArray("participants")?.length() ?: 0
+                            Text((if (participantCount > 2) "Grupo privado · " else "Mensagem direta · ") + conversationPreview(row), color = Color(0xFF94949E), style = MaterialTheme.typography.bodySmall, maxLines = 1)
                         }
                         val unread = row.optInt("unread")
                         if (unread > 0) Box(Modifier.clip(CircleShape).background(Accent).padding(horizontal = 8.dp, vertical = 4.dp)) {

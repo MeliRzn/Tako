@@ -82,6 +82,7 @@ import com.tako.app.data.remote.AuthUser
 import com.tako.app.data.remote.CommunityApi
 import com.tako.app.feature.community.CommunitiesScreen
 import com.tako.app.feature.community.ConversationsScreen
+import com.tako.app.feature.community.AdminSettingsScreen
 import com.tako.app.feature.auth.AuthScreen
 import com.tako.app.feature.auth.AuthViewModel
 import com.tako.app.ui.theme.TakoTheme
@@ -219,7 +220,7 @@ private fun SignedInShell(user: AuthUser, accessToken: String, communityApi: Com
                     }
                     1 -> ConversationsScreen(communityApi, accessToken, pendingChannelId, user.id) { selected = 0 }
                     2 -> ProfileHome(user, onLogout, communityApi, accessToken)
-                    else -> EmptyFeature("Ajustes", "Preferências da sua conta.", Icons.Filled.Settings)
+                    else -> AdminSettingsScreen(communityApi, accessToken)
                 }
             }
         }

@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import com.tako.app.data.remote.CommunityApi
+import com.tako.app.data.remote.AuthApiException
 import io.livekit.android.LiveKit
 import io.livekit.android.room.Room
 import kotlinx.coroutines.delay
@@ -67,9 +68,23 @@ fun LiveKitRoomPanel(api: CommunityApi, token: String, channelId: String, onErro
                 requestMedia = true
                 permissionLauncher.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
             }
+            var accessCheck = 0
             while (true) {
                 delay(1_000)
                 participantCount = liveRoom.remoteParticipants.size
+                accessCheck++
+                if (accessCheck >= 5) {
+                    accessCheck = 0
+                    try {
+                        api.channelDetails(token, channelId)
+                    } catch (failure: AuthApiException) {
+                        if (failure.statusCode == 403 || failure.statusCode == 404) {
+                            liveRoom.disconnect()
+                            connected = false
+                            throw failure
+                        }
+                    }
+                }
             }
         } catch (t: Throwable) {
             onError(t.message ?: "Não foi possível conectar à sala de voz.")
