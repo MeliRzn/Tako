@@ -54,7 +54,7 @@ class CommunityApi(private val auth: AuthApi) : AutoCloseable {
     }
 
     suspend fun channels(token: String): List<ChannelItem> = JSONArray(request("GET", "/v1/channels", token)).items { item ->
-        ChannelItem(item.optString("id"), item.optString("name"), item.optString("mood"), item.optString("community"))
+        ChannelItem(item.optString("id"), item.optString("name"), item.optString("mood"), item.optString("community"), item.optString("category"))
     }
 
     suspend fun messages(token: String, channelId: String, after: Int = 0): List<ChatMessage> = JSONArray(
@@ -73,10 +73,18 @@ class CommunityApi(private val auth: AuthApi) : AutoCloseable {
     suspend fun createInvite(token: String, communityId: String) =
         postJson("/v1/communities/${communityId.pathPart()}/invites", token)
 
-    suspend fun createChannel(token: String, name: String, mood: String, communityId: String? = null) =
-        postJson("/v1/channels", token, JSONObject().put("name", name).put("mood", mood).apply {
-            if (!communityId.isNullOrBlank()) put("community", communityId)
-        })
+    suspend fun createChannel(
+        token: String,
+        name: String,
+        mood: String,
+        communityId: String? = null,
+        category: String? = null,
+        minimumRole: String? = null
+    ) = postJson("/v1/channels", token, JSONObject().put("name", name).put("mood", mood).apply {
+        if (!communityId.isNullOrBlank()) put("community", communityId)
+        if (!category.isNullOrBlank()) put("category", category)
+        if (!minimumRole.isNullOrBlank()) put("minimum", minimumRole)
+    })
 
     suspend fun sendMessage(token: String, channelId: String, text: String) =
         postJson("/v1/channels/${channelId.pathPart()}/messages", token, JSONObject().put("text", text))
@@ -230,5 +238,5 @@ private inline fun <T> JSONArray.items(transform: (JSONObject) -> T): List<T> =
     (0 until length()).mapNotNull { index -> optJSONObject(index)?.let(transform) }
 
 data class CommunityItem(val id: String, val name: String)
-data class ChannelItem(val id: String, val name: String, val mood: String, val communityId: String)
+data class ChannelItem(val id: String, val name: String, val mood: String, val communityId: String, val category: String = "")
 data class ChatMessage(val id: Int, val author: String, val text: String)

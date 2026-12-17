@@ -24,6 +24,15 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Tag
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.filled.Forum
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -73,6 +82,11 @@ fun CommunitiesScreen(api: CommunityApi, token: String, onOpenChannel: (String) 
     var selectedCommunityId by rememberSaveable { mutableStateOf("") }
     var name by rememberSaveable { mutableStateOf("") }
     var invite by rememberSaveable { mutableStateOf("") }
+    var showServerMenu by remember { mutableStateOf(false) }
+    var showCreateChannel by remember { mutableStateOf(false) }
+    var newChannelName by rememberSaveable { mutableStateOf("") }
+    var privateChannel by rememberSaveable { mutableStateOf(false) }
+    var selectedChannelType by rememberSaveable { mutableStateOf("text") }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -91,6 +105,60 @@ fun CommunitiesScreen(api: CommunityApi, token: String, onOpenChannel: (String) 
     LaunchedEffect(token) { reload() }
     val selectedCommunity = communities.firstOrNull { it.id == selectedCommunityId }
     val communityChannels = channels.filter { it.communityId == selectedCommunityId }
+
+    if (showCreateChannel && selectedCommunity != null) {
+        AlertDialog(
+            onDismissRequest = { showCreateChannel = false },
+            title = { Text("Criar canal") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = newChannelName,
+                        onValueChange = { newChannelName = it.take(48) },
+                        label = { Text("Nome do canal") },
+                        placeholder = { Text("novo-canal") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text("Tipo de canal", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    ChannelTypeOption("text", "Texto", "Chat por mensagens", Icons.Filled.Tag, true) { selectedChannelType = "text" }
+                    ChannelTypeOption("voice", "Voz", "Ainda não disponível na API do servidor", Icons.Filled.VolumeUp, false) { selectedChannelType = "voice" }
+                    ChannelTypeOption("forum", "Fórum", "Ainda não disponível na API do servidor", Icons.Filled.Forum, false) { selectedChannelType = "forum" }
+                    Text("Canais privados ficam visíveis para moderadores e cargos superiores.", style = MaterialTheme.typography.bodySmall, color = Color(0xFF92929D))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Canal privado", modifier = Modifier.weight(1f))
+                        Switch(checked = privateChannel, onCheckedChange = { privateChannel = it })
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = newChannelName.trim().isNotEmpty() && selectedChannelType == "text",
+                    onClick = {
+                        val channelName = newChannelName.trim()
+                        scope.launch {
+                            runCatching {
+                                api.createChannel(
+                                    token = token,
+                                    name = channelName,
+                                    mood = "text",
+                                    communityId = selectedCommunity.id,
+                                    minimumRole = if (privateChannel) "moderator" else null
+                                )
+                            }.onSuccess {
+                                newChannelName = ""
+                                privateChannel = false
+                                showCreateChannel = false
+                                error = null
+                                reload()
+                            }.onFailure { error = it.message ?: "Não foi possível criar o canal." }
+                        }
+                    }
+                ) { Text("Criar") }
+            },
+            dismissButton = { TextButton(onClick = { showCreateChannel = false }) { Text("Cancelar") } }
+        )
+    }
 
     Row(Modifier.fillMaxSize().background(Color.Black)) {
         Column(
@@ -136,7 +204,27 @@ fun CommunitiesScreen(api: CommunityApi, token: String, onOpenChannel: (String) 
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text(selectedCommunity?.name ?: when (selectedCommunityId) { "" -> "Amigos"; MANAGE_SERVERS -> "Servidores"; else -> "Servidores" }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(selectedCommunity?.name ?: when (selectedCommunityId) { "" -> "Amigos"; MANAGE_SERVERS -> "Servidores"; else -> "Servidores" }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        if (selectedCommunity != null) {
+                            Box {
+                                IconButton(onClick = { showServerMenu = true }) {
+                                    Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Opções do servidor", tint = Color.White)
+                                }
+                                DropdownMenu(expanded = showServerMenu, onDismissRequest = { showServerMenu = false }) {
+                                    DropdownMenuItem(
+                                        text = { Text("Criar canal") },
+                                        leadingIcon = { Icon(Icons.Filled.Add, null) },
+                                        onClick = { showServerMenu = false; newChannelName = ""; showCreateChannel = true }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Atualizar canais") },
+                                        onClick = { showServerMenu = false; scope.launch { reload() } }
+                                    )
+                                }
+                            }
+                        }
+                    }
                     Text(when (selectedCommunityId) { "" -> "CONTATOS E MENSAGENS"; MANAGE_SERVERS -> "CRIAR OU ENTRAR"; else -> "CANAIS DO SERVIDOR" }, style = MaterialTheme.typography.labelSmall, color = Color(0xFF8C8C98), letterSpacing = 1.sp)
                 }
                 TextButton(onClick = { scope.launch { reload() } }) { Text("Atualizar", color = Color(0xFFA6A0FF)) }
@@ -145,19 +233,21 @@ fun CommunitiesScreen(api: CommunityApi, token: String, onOpenChannel: (String) 
             else {
                 LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     if (selectedCommunity != null) {
-                        item { SectionLabel("CANAIS DE TEXTO") }
                         if (communityChannels.isEmpty()) item {
                             Text("Este servidor ainda não tem canais.", color = Color(0xFF8E8E99), modifier = Modifier.padding(vertical = 10.dp))
                         }
-                        items(communityChannels, key = { it.id }) { channel ->
-                            Row(
-                                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onOpenChannel(channel.id) }
-                                    .padding(horizontal = 10.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.Filled.Tag, null, tint = Color(0xFF858591), modifier = Modifier.size(20.dp))
-                                Text(channel.name, Modifier.padding(start = 10.dp).weight(1f), color = Color(0xFFD5D5DD), style = MaterialTheme.typography.bodyLarge)
-                                Text(channel.mood, color = Color(0xFF777780), style = MaterialTheme.typography.labelSmall)
+                        communityChannels.groupBy { it.category.ifBlank { "CANAIS DE TEXTO" } }.forEach { (category, sectionChannels) ->
+                            item(key = "category:$category") { SectionLabel(category) }
+                            items(sectionChannels, key = { it.id }) { channel ->
+                                Row(
+                                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onOpenChannel(channel.id) }
+                                        .padding(horizontal = 10.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(Icons.Filled.Tag, null, tint = Color(0xFF858591), modifier = Modifier.size(20.dp))
+                                    Text(channel.name, Modifier.padding(start = 10.dp).weight(1f), color = Color(0xFFD5D5DD), style = MaterialTheme.typography.bodyLarge)
+                                    Text(channel.mood, color = Color(0xFF777780), style = MaterialTheme.typography.labelSmall)
+                                }
                             }
                         }
                     } else if (selectedCommunityId.isBlank()) {
@@ -215,7 +305,18 @@ fun CommunitiesScreen(api: CommunityApi, token: String, onOpenChannel: (String) 
                             OutlinedTextField(value = name.trim(), onValueChange = { name = it.take(48) }, label = { Text("Nome do servidor") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                             Button(onClick = { scope.launch {
                                 runCatching { api.createCommunity(token, name.trim()) }
-                                    .onSuccess { name = ""; reload() }
+                                    .onSuccess { created ->
+                                        val newCommunityId = (created as? JSONObject)?.optString("id").orEmpty()
+                                        name = ""
+                                        if (newCommunityId.isBlank()) {
+                                            error = "O servidor foi criado, mas a API não retornou seu identificador."
+                                        } else {
+                                            selectedCommunityId = newCommunityId
+                                            runCatching { api.createChannel(token, "geral", "text", newCommunityId) }
+                                                .onFailure { error = "Servidor criado. Não foi possível criar #geral: ${it.message ?: "erro da API"}" }
+                                        }
+                                        reload()
+                                    }
                                     .onFailure { error = it.message ?: "Não foi possível criar servidor." }
                             } }, enabled = name.trim().isNotEmpty(), modifier = Modifier.fillMaxWidth()) { Text("Criar servidor") }
                             Text("ENTRAR COM CONVITE", style = MaterialTheme.typography.labelSmall, color = Color(0xFF8E8E99), modifier = Modifier.padding(top = 18.dp, bottom = 6.dp))
@@ -241,6 +342,29 @@ private fun Any.asFriendList(): List<JSONObject> {
         else -> null
     } ?: return emptyList()
     return (0 until array.length()).mapNotNull(array::optJSONObject)
+}
+
+@Composable
+private fun ChannelTypeOption(
+    value: String,
+    title: String,
+    description: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    enabled: Boolean,
+    onSelect: () -> Unit
+) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+            .clickable(enabled = enabled, onClick = onSelect).padding(horizontal = 6.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, null, tint = if (enabled) Color(0xFFB8B8C2) else Color(0xFF666670), modifier = Modifier.size(22.dp))
+        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+            Text(title, color = if (enabled) Color.White else Color(0xFF9999A3))
+            Text(description, color = Color(0xFF858591), style = MaterialTheme.typography.bodySmall)
+        }
+        RadioButton(selected = value == "text", onClick = onSelect, enabled = enabled)
+    }
 }
 
 @Composable
