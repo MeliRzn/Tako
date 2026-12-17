@@ -1,7 +1,10 @@
 package com.tako.app.feature.community
 
+import android.graphics.BitmapFactory
+
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -47,6 +50,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
@@ -324,9 +330,7 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
             LazyColumn(Modifier.weight(1f).padding(horizontal = 16.dp), reverseLayout = false, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(messages, key = { it.id }) { message ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-                        Box(Modifier.size(38.dp).clip(CircleShape).background(Accent), contentAlignment = Alignment.Center) {
-                            Text(message.author.firstOrNull()?.uppercase() ?: "?", color = Color.White, fontWeight = FontWeight.Bold)
-                        }
+                        MessageAvatar(api, token, message.authorId, message.author)
                         Column(Modifier.padding(start = 10.dp, top = 2.dp)) {
                             Text(message.author, color = Color.White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                             Text(
@@ -354,5 +358,23 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
                 }, enabled = draft.isNotBlank()) { Text("Enviar", color = Accent) }
             }
         }
+
+@Composable
+private fun MessageAvatar(api: CommunityApi, token: String, userId: String, name: String) {
+    var bitmap by remember(userId) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(token, userId) {
+        if (userId.isNotBlank()) {
+            runCatching { api.userImage(token, userId, "avatar") }
+                .onSuccess { bytes -> bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }
+        }
+    }
+    Box(Modifier.size(38.dp).clip(CircleShape).background(Accent), contentAlignment = Alignment.Center) {
+        if (bitmap != null) {
+            Image(bitmap = bitmap!!, contentDescription = "Foto de $name", modifier = Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
+        } else {
+            Text(name.firstOrNull()?.uppercase() ?: "?", color = Color.White, fontWeight = FontWeight.Bold)
+        }
+    }
+}
     }
 }
