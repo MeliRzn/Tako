@@ -358,6 +358,8 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
                 }, enabled = draft.isNotBlank()) { Text("Enviar", color = Accent) }
             }
         }
+    }
+}
 
 @Composable
 private fun MessageAvatar(api: CommunityApi, token: String, userId: String, name: String) {
@@ -374,7 +376,5 @@ private fun MessageAvatar(api: CommunityApi, token: String, userId: String, name
         } else {
             Text(name.firstOrNull()?.uppercase() ?: "?", color = Color.White, fontWeight = FontWeight.Bold)
         }
-    }
-}
     }
 }
