@@ -114,6 +114,7 @@ class CommunityApi(private val auth: AuthApi) : AutoCloseable {
         }
         val body = response.bodyAsText()
         if (response.status.value !in 200..299) throw AuthApiException(errorMessage(body, response.status.value), response.status.value)
+        mediaCache.clear()
     }
 
     suspend fun userImage(token: String, userId: String, kind: String): ByteArray {
