@@ -25,7 +25,7 @@ import androidx.core.content.ContextCompat
 import com.tako.app.data.remote.CommunityApi
 import io.livekit.android.LiveKit
 import io.livekit.android.room.Room
-import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
@@ -67,7 +67,8 @@ fun LiveKitRoomPanel(api: CommunityApi, token: String, channelId: String, onErro
                 requestMedia = true
                 permissionLauncher.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
             }
-            liveRoom.events.collect {
+            while (true) {
+                delay(1_000)
                 participantCount = liveRoom.remoteParticipants.size
             }
         } catch (t: Throwable) {
