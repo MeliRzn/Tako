@@ -54,7 +54,11 @@ class CommunityApi(private val auth: AuthApi) : AutoCloseable {
     }
 
     suspend fun channels(token: String): List<ChannelItem> = JSONArray(request("GET", "/v1/channels", token)).items { item ->
-        ChannelItem(item.optString("id"), item.optString("name"), item.optString("mood"), item.optString("community"), item.optString("category"))
+        ChannelItem(
+            item.optString("id"), item.optString("name"), item.optString("mood"),
+            item.optString("community"), item.optString("category"),
+            item.optJSONArray("participants")?.let { peers -> (0 until peers.length()).map { index -> peers.optString(index) } } ?: emptyList()
+        )
     }
 
     suspend fun messages(token: String, channelId: String, after: Int = 0): List<ChatMessage> = JSONArray(
@@ -93,9 +97,50 @@ class CommunityApi(private val auth: AuthApi) : AutoCloseable {
         "/v1/channels/${channelId.pathPart()}/search?q=${query.queryPart()}", token
     )
 
-    suspend fun updateProfile(token: String, name: String, bio: String, status: String) = patchJson(
-        "/v1/me", token, JSONObject().put("name", name).put("bio", bio).put("status", status)
+    suspend fun updateProfile(
+        token: String,
+        name: String,
+        bio: String,
+        status: String,
+        pronouns: String = "",
+        website: String = ""
+    ) = patchJson(
+        "/v1/me", token,
+        JSONObject().put("name", name).put("bio", bio).put("status", status)
+            .put("pronouns", pronouns).put("website", website)
     )
+
+    suspend fun uploadProfileImage(token: String, kind: String, mimeType: String, bytes: ByteArray): Any {
+        require(kind == "avatar" || kind == "banner")
+        val limit = if (kind == "avatar") 4 * 1024 * 1024 else 8 * 1024 * 1024
+        require(bytes.size in 1..limit) { "A imagem excede o limite de ${limit / (1024 * 1024)} MiB." }
+        require(mimeType == "image/jpeg" || mimeType == "image/png") { "Escolha uma imagem PNG ou JPEG." }
+        val response = auth.client.put("${auth.baseUrl}/v1/me/$kind") {
+            bearerAuth(token); contentType(ContentType.parse(mimeType)); setBody(bytes)
+        }
+        val text = response.bodyAsText()
+        if (response.status.value !in 200..299) throw AuthApiException(errorMessage(text, response.status.value), response.status.value)
+        return JSONObjectOrArray(text)
+    }
+
+    suspend fun deleteProfileImage(token: String, kind: String): Any {
+        require(kind == "avatar" || kind == "banner")
+        val response = auth.client.delete("${auth.baseUrl}/v1/me/$kind") { bearerAuth(token) }
+        val text = response.bodyAsText()
+        if (response.status.value !in 200..299) throw AuthApiException(errorMessage(text, response.status.value), response.status.value)
+        return JSONObjectOrArray(text)
+    }
+
+    suspend fun downloadProfileImage(token: String, reference: String): ByteArray {
+        require(reference.startsWith("/v1/users/") && !reference.contains("..") && !reference.contains("://"))
+        val response = auth.client.get("${auth.baseUrl.trimEnd('/')}$reference") { bearerAuth(token) }
+        if (response.status.value !in 200..299) throw AuthApiException(errorMessage(response.bodyAsText(), response.status.value), response.status.value)
+        return response.bodyAsBytes()
+    }
+
+    suspend fun searchUsers(token: String, query: String): List<JSONObject> = JSONArray(
+        request("GET", "/v1/users/search?q=${query.queryPart()}", token)
+    ).items { it }
 
     suspend fun friends(token: String) = getJson("/v1/friends", token)
     suspend fun requestFriend(token: String, userId: String) = postJson("/v1/friends/${userId.pathPart()}", token)
@@ -238,5 +283,14 @@ private inline fun <T> JSONArray.items(transform: (JSONObject) -> T): List<T> =
     (0 until length()).mapNotNull { index -> optJSONObject(index)?.let(transform) }
 
 data class CommunityItem(val id: String, val name: String)
-data class ChannelItem(val id: String, val name: String, val mood: String, val communityId: String, val category: String = "")
+data class ChannelItem(
+    val id: String,
+    val name: String,
+    val mood: String,
+    val communityId: String,
+    val category: String = "",
+    val participants: List<String> = emptyList()
+) {
+    val isDirectMessage: Boolean get() = participants.isNotEmpty()
+}
 data class ChatMessage(val id: Int, val author: String, val text: String)

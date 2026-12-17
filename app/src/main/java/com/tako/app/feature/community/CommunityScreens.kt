@@ -79,6 +79,10 @@ fun CommunitiesScreen(api: CommunityApi, token: String, onOpenChannel: (String) 
     var communities by remember { mutableStateOf<List<CommunityItem>>(emptyList()) }
     var channels by remember { mutableStateOf<List<ChannelItem>>(emptyList()) }
     var friends by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var incomingFriends by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var searchResults by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var friendQuery by rememberSaveable { mutableStateOf("") }
+    var showFriendSearch by rememberSaveable { mutableStateOf(false) }
     var selectedCommunityId by rememberSaveable { mutableStateOf("") }
     var name by rememberSaveable { mutableStateOf("") }
     var invite by rememberSaveable { mutableStateOf("") }
@@ -95,7 +99,10 @@ fun CommunitiesScreen(api: CommunityApi, token: String, onOpenChannel: (String) 
         runCatching {
             communities = api.communities(token)
             channels = api.channels(token)
-            friends = runCatching { api.friends(token).asFriendList() }.getOrDefault(emptyList())
+            runCatching { api.friends(token) }.onSuccess { relations ->
+                friends = relations.asFriendList("friends")
+                incomingFriends = relations.asFriendList("incoming")
+            }.onFailure { friends = emptyList(); incomingFriends = emptyList() }
             if (selectedCommunityId.isNotBlank() && selectedCommunityId != MANAGE_SERVERS && communities.none { it.id == selectedCommunityId }) {
                 selectedCommunityId = ""
             }
@@ -255,8 +262,61 @@ fun CommunitiesScreen(api: CommunityApi, token: String, onOpenChannel: (String) 
                             Text("Amigos", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(vertical = 12.dp))
                         }
                         item {
-                            Text("Seus contatos adicionados", color = Color(0xFF8E8E99), style = MaterialTheme.typography.bodySmall)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(onClick = { showFriendSearch = !showFriendSearch; searchResults = emptyList() }, modifier = Modifier.weight(1f)) {
+                                    Text(if (showFriendSearch) "Fechar busca" else "＋ Adicionar amigo")
+                                }
+                                TextButton(onClick = { scope.launch { reload() } }) { Text("Atualizar") }
+                            }
                         }
+                        if (showFriendSearch) item {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(
+                                    value = friendQuery,
+                                    onValueChange = { friendQuery = it.take(24) },
+                                    label = { Text("Buscar por usuário") },
+                                    placeholder = { Text("mínimo 3 caracteres") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Button(
+                                    onClick = { scope.launch {
+                                        runCatching { api.searchUsers(token, friendQuery.trim()) }
+                                            .onSuccess { searchResults = it; error = null }
+                                            .onFailure { error = it.message ?: "Não foi possível buscar usuários." }
+                                    } },
+                                    enabled = friendQuery.trim().length >= 3,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("Buscar pessoas") }
+                            }
+                        }
+                        if (incomingFriends.isNotEmpty()) {
+                            item { SectionLabel("SOLICITAÇÕES RECEBIDAS") }
+                            items(incomingFriends, key = { "incoming:${it.optString("id")}" }) { friend ->
+                                FriendRow(friend, actionLabel = "Aceitar") {
+                                    val id = friend.optString("id")
+                                    scope.launch {
+                                        runCatching { api.requestFriend(token, id) }
+                                            .onSuccess { error = null; reload() }
+                                            .onFailure { error = it.message ?: "Não foi possível aceitar a solicitação." }
+                                    }
+                                }
+                            }
+                        }
+                        if (searchResults.isNotEmpty()) {
+                            item { SectionLabel("RESULTADOS") }
+                            items(searchResults, key = { "search:${it.optString("id")}" }) { person ->
+                                FriendRow(person, actionLabel = "Adicionar") {
+                                    val id = person.optString("id")
+                                    scope.launch {
+                                        runCatching { api.requestFriend(token, id) }
+                                            .onSuccess { error = null; searchResults = emptyList(); showFriendSearch = false; reload() }
+                                            .onFailure { error = it.message ?: "Não foi possível enviar a solicitação." }
+                                    }
+                                }
+                            }
+                        }
+                        item { SectionLabel("SEUS AMIGOS") }
                         if (friends.isEmpty()) item {
                             Text("Seus amigos aparecerão aqui.", color = Color(0xFF8E8E99), modifier = Modifier.padding(vertical = 16.dp))
                         } else items(friends, key = { it.optString("id") }) { friend ->
@@ -335,13 +395,28 @@ fun CommunitiesScreen(api: CommunityApi, token: String, onOpenChannel: (String) 
     }
 }
 
-private fun Any.asFriendList(): List<JSONObject> {
+private fun Any.asFriendList(key: String): List<JSONObject> {
     val array = when (this) {
         is org.json.JSONArray -> this
-        is JSONObject -> optJSONArray("friends") ?: optJSONArray("items") ?: optJSONArray("users")
+        is JSONObject -> optJSONArray(key) ?: if (key == "friends") optJSONArray("items") ?: optJSONArray("users") else null
         else -> null
     } ?: return emptyList()
     return (0 until array.length()).mapNotNull(array::optJSONObject)
+}
+
+@Composable
+private fun FriendRow(friend: JSONObject, actionLabel: String, onAction: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Raised).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        ServerBadge(friend.optString("name", friend.optString("handle", "?")), Modifier.size(42.dp))
+        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+            Text(friend.optString("name", friend.optString("handle", "Usuário")), color = Color.White, fontWeight = FontWeight.SemiBold)
+            Text("@${friend.optString("handle")}", color = Color(0xFF8E8E99), style = MaterialTheme.typography.bodySmall)
+        }
+        TextButton(onClick = onAction) { Text(actionLabel, color = Accent) }
+    }
 }
 
 @Composable
@@ -380,9 +455,16 @@ private fun SectionLabel(text: String) {
 }
 
 @Composable
-fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: String? = null) {
+fun ConversationsScreen(
+    api: CommunityApi,
+    token: String,
+    initialChannelId: String? = null,
+    currentUserId: String = "",
+    onOpenFriends: () -> Unit = {}
+) {
     val scope = rememberCoroutineScope()
     var channels by remember { mutableStateOf<List<ChannelItem>>(emptyList()) }
+    var friends by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var selected by remember { mutableStateOf<ChannelItem?>(null) }
     var messages by remember { mutableStateOf<List<ChatMessage>>(emptyList()) }
     var draft by rememberSaveable { mutableStateOf("") }
@@ -393,7 +475,8 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
         loading = true
         runCatching {
             channels = api.channels(token)
-            if (!initialChannelId.isNullOrBlank()) selected = channels.firstOrNull { it.id == initialChannelId }
+            friends = runCatching { api.friends(token).asFriendList("friends") }.getOrDefault(emptyList())
+            if (!initialChannelId.isNullOrBlank()) selected = channels.firstOrNull { it.id == initialChannelId && it.isDirectMessage }
         }.onSuccess { error = null }.onFailure { error = it.message ?: "Não foi possível carregar mensagens." }
         loading = false
     }
@@ -402,6 +485,17 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
             .onFailure { error = it.message ?: "Não foi possível carregar mensagens." }
     }
     LaunchedEffect(token, initialChannelId) { refreshChannels() }
+    val directMessages = channels.filter { it.isDirectMessage }
+    fun directMessageTitle(channel: ChannelItem): String {
+        if (channel.participants.size > 2) return channel.name.ifBlank { "Grupo" }
+        val peerId = channel.participants.firstOrNull { it != currentUserId }
+        val peer = friends.firstOrNull { it.optString("id") == peerId }
+        return peer?.optString("name")?.takeIf(String::isNotBlank)
+            ?: peer?.optString("handle")?.takeIf(String::isNotBlank)
+            ?: channel.name.takeIf { it.isNotBlank() && it != "DM" }
+            ?: "Conversa"
+    }
+
     LaunchedEffect(token, selected?.id) {
         val active = selected ?: return@LaunchedEffect
         refreshMessages(active)
@@ -420,16 +514,16 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
         Column(Modifier.fillMaxSize().background(Color.Black).padding(horizontal = 18.dp)) {
             Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Mensagens", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                TextButton(onClick = { scope.launch { refreshChannels() } }) { Text("＋", style = MaterialTheme.typography.headlineMedium, color = Accent) }
+                TextButton(onClick = onOpenFriends) { Text("＋", style = MaterialTheme.typography.headlineMedium, color = Accent) }
             }
             OutlinedTextField(value = search, onValueChange = { search = it }, label = { Text("Buscar conversas") }, modifier = Modifier.fillMaxWidth(), singleLine = true, leadingIcon = { Icon(Icons.Filled.ChatBubbleOutline, null) })
             Spacer(Modifier.height(12.dp))
             Text("CANAIS RECENTES", style = MaterialTheme.typography.labelSmall, color = Color(0xFF8B8B96), fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             Spacer(Modifier.height(6.dp))
             if (loading) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Accent) }
-            else if (channels.isEmpty()) Text("Suas conversas aparecerão aqui.", color = Color(0xFF8D8D97), modifier = Modifier.padding(top = 20.dp))
+            else if (directMessages.isEmpty()) Text("Suas conversas privadas aparecerão aqui. Canais de servidores ficam na aba Comunidades.", color = Color(0xFF8D8D97), modifier = Modifier.padding(top = 20.dp))
             else LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                items(channels.filter { it.name.contains(search, true) }, key = { it.id }) { channel ->
+                items(directMessages.filter { directMessageTitle(it).contains(search, true) }, key = { it.id }) { channel ->
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable { selected = channel }
                             .padding(horizontal = 8.dp, vertical = 12.dp),
@@ -439,8 +533,8 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
                             Text(channel.name.firstOrNull()?.uppercase() ?: "?", color = Color.White, fontWeight = FontWeight.Bold)
                         }
                         Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                            Text(channel.name, color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                            Text(if (channel.communityId.isNotBlank()) "# ${channel.mood} · servidor" else channel.mood, color = Color(0xFF94949E), style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                            Text(directMessageTitle(channel), color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Text(if (channel.participants.size > 2) "Conversa em grupo" else "Mensagem direta", color = Color(0xFF94949E), style = MaterialTheme.typography.bodySmall, maxLines = 1)
                         }
                     }
                 }

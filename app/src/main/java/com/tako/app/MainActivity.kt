@@ -2,6 +2,13 @@ package com.tako.app
 
 import android.os.Bundle
 import android.os.Build
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import java.io.ByteArrayOutputStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import android.Manifest
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -210,7 +217,7 @@ private fun SignedInShell(user: AuthUser, accessToken: String, communityApi: Com
                         pendingChannelId = channelId
                         selected = 1
                     }
-                    1 -> ConversationsScreen(communityApi, accessToken, pendingChannelId)
+                    1 -> ConversationsScreen(communityApi, accessToken, pendingChannelId, user.id) { selected = 0 }
                     2 -> ProfileHome(user, onLogout, communityApi, accessToken)
                     else -> EmptyFeature("Ajustes", "Preferências da sua conta.", Icons.Filled.Settings)
                 }
@@ -250,6 +257,10 @@ private fun ProfileHome(user: AuthUser, onLogout: () -> Unit, api: CommunityApi,
     var displayName by remember(user.name) { mutableStateOf(user.name) }
     var bio by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
+    var pronouns by remember { mutableStateOf("") }
+    var website by remember { mutableStateOf("") }
+    var avatarPreview by remember { mutableStateOf<ImageBitmap?>(null) }
+    var bannerPreview by remember { mutableStateOf<ImageBitmap?>(null) }
     var showEdit by remember { mutableStateOf(false) }
     var tab by remember { mutableIntStateOf(0) }
     var notice by remember { mutableStateOf<String?>(null) }
@@ -260,19 +271,58 @@ private fun ProfileHome(user: AuthUser, onLogout: () -> Unit, api: CommunityApi,
                     displayName = it.optString("name", user.name)
                     bio = it.optString("bio")
                     status = it.optString("status")
+                    pronouns = it.optString("pronouns")
+                    website = it.optString("website")
+                    val avatarRef = it.optString("avatar")
+                    if (avatarRef.isNotBlank()) {
+                        runCatching {
+                            val bytes = api.downloadProfileImage(token, avatarRef)
+                            withContext(Dispatchers.IO) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }
+                        }.onSuccess { avatarPreview = it }
+                    }
+                    val bannerRef = it.optString("banner")
+                    if (bannerRef.isNotBlank()) {
+                        runCatching {
+                            val bytes = api.downloadProfileImage(token, bannerRef)
+                            withContext(Dispatchers.IO) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }
+                        }.onSuccess { bannerPreview = it }
+                    }
                 }
             }
             .onFailure { notice = it.message }
     }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).background(Color.Black)) {
+    if (showEdit) {
+        ProfileEditPage(
+            api = api,
+            token = token,
+            displayName = displayName,
+            bio = bio,
+            status = status,
+            pronouns = pronouns,
+            website = website,
+            avatarPreview = avatarPreview,
+            bannerPreview = bannerPreview,
+            onDisplayNameChange = { displayName = it },
+            onBioChange = { bio = it },
+            onStatusChange = { status = it },
+            onPronounsChange = { pronouns = it },
+            onWebsiteChange = { website = it },
+            onAvatarChange = { avatarPreview = it },
+            onBannerChange = { bannerPreview = it },
+            onClose = { showEdit = false },
+            onSaved = { notice = it; showEdit = false }
+        )
+    } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).background(Color.Black)) {
         Box(Modifier.fillMaxWidth().height(150.dp).background(Brush.verticalGradient(listOf(Color(0xFF20264C), Color(0xFF101117))))) {
+            bannerPreview?.let { Image(it, contentDescription = "Banner do perfil", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
             Text("TAKO PROFILE", Modifier.align(Alignment.TopEnd).padding(16.dp), color = Color(0xFFB6B9D7), style = MaterialTheme.typography.labelSmall, letterSpacing = 2.sp)
             Box(
                 Modifier.align(Alignment.BottomStart).padding(start = 22.dp, bottom = 0.dp)
                     .size(104.dp).border(6.dp, Color.Black, CircleShape).clip(CircleShape).background(Color(0xFF625BEB)),
                 contentAlignment = Alignment.Center
             ) {
-                Text(displayName.firstOrNull()?.uppercase() ?: "T", color = Color.White, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+                if (avatarPreview != null) Image(avatarPreview!!, contentDescription = "Foto do perfil", modifier = Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
+                else Text(displayName.firstOrNull()?.uppercase() ?: "T", color = Color.White, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
             }
             Box(Modifier.align(Alignment.BottomStart).padding(start = 98.dp, bottom = 6.dp).size(23.dp).border(4.dp, Color.Black, CircleShape).clip(CircleShape).background(Color(0xFF43B581)))
         }
@@ -326,29 +376,118 @@ private fun ProfileHome(user: AuthUser, onLogout: () -> Unit, api: CommunityApi,
             TextButton(onClick = onLogout, Modifier.padding(top = 10.dp, bottom = 18.dp)) { Text("Sair da conta", color = Color(0xFFFF8D9B)) }
         }
     }
-    if (showEdit) {
-        AlertDialog(
-            onDismissRequest = { showEdit = false },
-            title = { Text("Editar perfil") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(displayName, { displayName = it.take(32) }, label = { Text("Nome") }, singleLine = true)
-                    OutlinedTextField(bio, { bio = it.take(500) }, label = { Text("Bio") })
-                    OutlinedTextField(status, { status = it.take(120) }, label = { Text("Status") }, singleLine = true)
+}
+
+@Composable
+private fun ProfileEditPage(
+    api: CommunityApi,
+    token: String,
+    displayName: String,
+    bio: String,
+    status: String,
+    pronouns: String,
+    website: String,
+    avatarPreview: ImageBitmap?,
+    bannerPreview: ImageBitmap?,
+    onDisplayNameChange: (String) -> Unit,
+    onBioChange: (String) -> Unit,
+    onStatusChange: (String) -> Unit,
+    onPronounsChange: (String) -> Unit,
+    onWebsiteChange: (String) -> Unit,
+    onAvatarChange: (ImageBitmap) -> Unit,
+    onBannerChange: (ImageBitmap) -> Unit,
+    onClose: () -> Unit,
+    onSaved: (String) -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var saving by remember { mutableStateOf(false) }
+    var issue by remember { mutableStateOf<String?>(null) }
+
+    suspend fun uploadImage(kind: String, uri: android.net.Uri) {
+        val limit = if (kind == "avatar") 4 * 1024 * 1024 else 8 * 1024 * 1024
+        runCatching {
+            val (bitmap, bytes) = withContext(Dispatchers.IO) {
+                val source = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+                    ?: error("O arquivo selecionado não é uma imagem válida.")
+                val maxPixels = 8_000_000.0
+                val scale = minOf(1.0, 4096.0 / maxOf(source.width, source.height), kotlin.math.sqrt(maxPixels / (source.width.toDouble() * source.height)))
+                val resized = if (scale < 1.0) Bitmap.createScaledBitmap(source, (source.width * scale).toInt().coerceAtLeast(1), (source.height * scale).toInt().coerceAtLeast(1), true) else source
+                val output = ByteArrayOutputStream()
+                var quality = 90
+                do {
+                    output.reset()
+                    resized.compress(Bitmap.CompressFormat.JPEG, quality, output)
+                    quality -= 8
+                } while (output.size() > limit && quality >= 50)
+                require(output.size() <= limit) { "A imagem ainda excede o limite permitido." }
+                resized to output.toByteArray()
+            }
+            api.uploadProfileImage(token, kind, "image/jpeg", bytes)
+            bitmap.asImageBitmap()
+        }.onSuccess { preview ->
+            if (kind == "avatar") onAvatarChange(preview) else onBannerChange(preview)
+            issue = if (kind == "avatar") "Foto de perfil atualizada." else "Banner atualizado."
+        }.onFailure { issue = it.message ?: "Não foi possível enviar a imagem. Limite: ${limit / (1024 * 1024)} MiB." }
+    }
+    val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) scope.launch { uploadImage("avatar", uri) }
+    }
+    val bannerPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) scope.launch { uploadImage("banner", uri) }
+    }
+
+    Column(Modifier.fillMaxSize().background(Color.Black)) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            TextButton(onClick = onClose) { Text("‹  Voltar", color = Color.White) }
+            Text("Editar perfil", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            TextButton(enabled = !saving, onClick = {
+                scope.launch {
+                    saving = true
+                    runCatching { api.updateProfile(token, displayName, bio, status, pronouns, website) }
+                        .onSuccess { onSaved("Perfil salvo.") }
+                        .onFailure { issue = it.message ?: "Não foi possível salvar o perfil." }
+                    saving = false
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    showEdit = false
-                    scope.launch {
-                        runCatching { api.updateProfile(token, displayName, bio, status) }
-                            .onSuccess { notice = "Perfil atualizado." }
-                            .onFailure { notice = it.message ?: "Não foi possível atualizar o perfil." }
-                    }
-                }) { Text("Salvar") }
-            },
-            dismissButton = { TextButton(onClick = { showEdit = false }) { Text("Cancelar") } }
-        )
+            }) { Text(if (saving) "Salvando…" else "Salvar", color = Accent) }
+        }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text("Banner", color = Color(0xFFB9B9C2), style = MaterialTheme.typography.labelLarge)
+            Box(
+                Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(18.dp))
+                    .background(Brush.verticalGradient(listOf(Color(0xFF343B77), Color(0xFF111117))))
+                    .clickable { bannerPicker.launch("image/*") },
+                contentAlignment = Alignment.Center
+            ) {
+                bannerPreview?.let { Image(it, "Banner do perfil", Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+                Text("＋  Alterar banner", color = Color.White, modifier = Modifier.background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(20.dp)).padding(horizontal = 14.dp, vertical = 9.dp))
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Box(
+                    Modifier.size(82.dp).clip(CircleShape).background(Color(0xFF625BEB)).clickable { avatarPicker.launch("image/*") },
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (avatarPreview != null) Image(avatarPreview, "Foto do perfil", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    else Text(displayName.firstOrNull()?.uppercase() ?: "T", color = Color.White, style = MaterialTheme.typography.headlineMedium)
+                }
+                Column {
+                    Text("Foto de perfil", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    TextButton(onClick = { avatarPicker.launch("image/*") }) { Text("Escolher foto") }
+                    Text("PNG/JPEG · até 4 MiB", color = Color(0xFF888894), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            OutlinedTextField(displayName, onDisplayNameChange, label = { Text("Nome exibido") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(bio, onBioChange, label = { Text("Sobre mim") }, minLines = 3, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(status, onStatusChange, label = { Text("Status") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(pronouns, onPronounsChange, label = { Text("Pronomes") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(website, onWebsiteChange, label = { Text("Site") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Text("Banner PNG/JPEG · até 8 MiB", color = Color(0xFF888894), style = MaterialTheme.typography.bodySmall)
+            issue?.let { Text(it, color = if (it.contains("atualizada") || it.contains("atualizado")) Color(0xFF73D99B) else MaterialTheme.colorScheme.error) }
+        }
     }
 }
 
