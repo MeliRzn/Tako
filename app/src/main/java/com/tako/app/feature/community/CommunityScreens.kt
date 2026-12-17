@@ -762,6 +762,7 @@ private fun AttachmentMessage(api: CommunityApi, token: String, fileId: String, 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var image by remember(fileId) { mutableStateOf<ImageBitmap?>(null) }
+    var attachmentFile by remember(fileId) { mutableStateOf<File?>(null) }
     var loading by remember(fileId) { mutableStateOf(true) }
     var error by remember(fileId) { mutableStateOf<String?>(null) }
     var showFullImage by remember(fileId) { mutableStateOf(false) }
@@ -774,13 +775,9 @@ private fun AttachmentMessage(api: CommunityApi, token: String, fileId: String, 
             if (decoded != null) {
                 image = decoded.asImageBitmap()
             } else {
-                loading = false
                 val file = File(context.cacheDir, "tako-attachment-$messageId")
                 file.writeBytes(bytes)
-                val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
-                val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "*/*")
-                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                context.startActivity(intent)
+                attachmentFile = file
             }
         }.onFailure { error = it.message ?: "Não foi possível carregar o anexo." }
         loading = false
@@ -795,6 +792,23 @@ private fun AttachmentMessage(api: CommunityApi, token: String, fileId: String, 
                     .clickable { showFullImage = true },
                 contentScale = ContentScale.Crop
             )
+        } else if (attachmentFile != null) {
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Raised)
+                    .clickable {
+                        val file = attachmentFile ?: return@clickable
+                        runCatching {
+                            val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+                            val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "*/*")
+                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            context.startActivity(intent)
+                        }.onFailure { error = it.message ?: "Não foi possível abrir o arquivo." }
+                    }.padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Filled.Add, null, tint = Accent)
+                Text("  Abrir arquivo anexado", color = Color.White, style = MaterialTheme.typography.bodySmall)
+            }
         } else if (loading) {
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Raised).padding(14.dp),
@@ -857,7 +871,7 @@ private fun VoiceMessagePlayer(api: CommunityApi, token: String, fileId: String,
     }
 
     Row(
-        Modifier.fillMaxWidth().width(290.dp).clip(RoundedCornerShape(18.dp)).background(Raised).padding(horizontal = 8.dp, vertical = 7.dp),
+        Modifier.width(290.dp).clip(RoundedCornerShape(18.dp)).background(Raised).padding(horizontal = 8.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         IconButton(
