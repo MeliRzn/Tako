@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.content.Intent
 import android.media.MediaPlayer
 import android.media.MediaRecorder
+import android.media.RingtoneManager
 import android.os.Build
 import java.io.File
 
@@ -282,6 +283,14 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
     val callSession = remember(context) { LiveKitCallSession(context) }
     androidx.compose.runtime.DisposableEffect(callSession) {
         onDispose { scope.launch { runCatching { callSession.disconnect() } } }
+    }
+    androidx.compose.runtime.DisposableEffect(incomingCall?.optString("id")) {
+        val ringtone = if (incomingCall != null) {
+            RingtoneManager.getRingtone(context, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE))
+        } else null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) ringtone?.isLooping = true
+        ringtone?.play()
+        onDispose { ringtone?.stop() }
     }
     fun beginVoiceRecording() {
         runCatching {
