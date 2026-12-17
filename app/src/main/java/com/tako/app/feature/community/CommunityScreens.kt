@@ -267,6 +267,18 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
     var recorder by remember { mutableStateOf<MediaRecorder?>(null) }
     var recordingFile by remember { mutableStateOf<File?>(null) }
     var recordingStartedAt by remember { mutableStateOf(0L) }
+    suspend fun refreshChannels() {
+        loading = true
+        runCatching {
+            channels = api.channels(token)
+            if (!initialChannelId.isNullOrBlank()) selected = channels.firstOrNull { it.id == initialChannelId }
+        }.onSuccess { error = null }.onFailure { error = it.message ?: "Não foi possível carregar mensagens." }
+        loading = false
+    }
+    suspend fun refreshMessages(channel: ChannelItem) {
+        runCatching { messages = api.messages(token, channel.id) }
+            .onFailure { error = it.message ?: "Não foi possível carregar mensagens." }
+    }
     val callSession = remember(context) { LiveKitCallSession(context) }
     androidx.compose.runtime.DisposableEffect(callSession) {
         onDispose { scope.launch { runCatching { callSession.disconnect() } } }
@@ -387,18 +399,6 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
             }.onSuccess { selected?.let { refreshMessages(it) }; error = null }
                 .onFailure { error = it.message ?: "Não foi possível enviar o arquivo." }
         }
-    }
-    suspend fun refreshChannels() {
-        loading = true
-        runCatching {
-            channels = api.channels(token)
-            if (!initialChannelId.isNullOrBlank()) selected = channels.firstOrNull { it.id == initialChannelId }
-        }.onSuccess { error = null }.onFailure { error = it.message ?: "Não foi possível carregar mensagens." }
-        loading = false
-    }
-    suspend fun refreshMessages(channel: ChannelItem) {
-        runCatching { messages = api.messages(token, channel.id) }
-            .onFailure { error = it.message ?: "Não foi possível carregar mensagens." }
     }
     LaunchedEffect(token, initialChannelId) { refreshChannels() }
     LaunchedEffect(token, selected?.id) {
