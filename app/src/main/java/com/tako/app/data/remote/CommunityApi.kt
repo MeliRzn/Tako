@@ -18,9 +18,11 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.ConcurrentHashMap
 
 /** Android client for the documented /v1 API. All IDs are opaque server IDs. */
 class CommunityApi(private val auth: AuthApi) : AutoCloseable {
+    private val mediaCache = ConcurrentHashMap<String, ByteArray>()
     override fun close() = auth.close()
 
     private suspend fun request(method: String, path: String, token: String, body: JSONObject? = null): String {
@@ -108,11 +110,15 @@ class CommunityApi(private val auth: AuthApi) : AutoCloseable {
 
     suspend fun userImage(token: String, userId: String, kind: String): ByteArray {
         require(kind == "avatar" || kind == "banner") { "Tipo de imagem inválido." }
+        val cacheKey = "$kind:$userId"
+        mediaCache[cacheKey]?.let { return it }
         val response = auth.client.get("${auth.baseUrl}/v1/users/${userId.pathPart()}/$kind") {
             bearerAuth(token)
         }
         if (response.status.value !in 200..299) throw AuthApiException(errorMessage(response.bodyAsText(), response.status.value), response.status.value)
-        return response.bodyAsBytes()
+        val bytes = response.bodyAsBytes()
+        mediaCache[cacheKey] = bytes
+        return bytes
     }
 
     suspend fun searchMessages(token: String, channelId: String, query: String) = getJson(
