@@ -95,7 +95,10 @@ class AuthApi(baseUrl: String) : AutoCloseable {
         val user = getJSONObject("user").toAuthUser()
         val expiresAt = optString("expires_at")
         val remaining = runCatching {
-            java.time.Instant.parse(expiresAt).epochSecond - java.time.Instant.now().epochSecond
+            val formatter = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US).apply {
+                timeZone = java.util.TimeZone.getTimeZone("UTC")
+            }
+            (formatter.parse(expiresAt)?.time?.div(1000) ?: return@runCatching 86_400L) - (System.currentTimeMillis() / 1000)
         }.getOrDefault(86_400L)
         return AuthSession(
             accessToken = getString("token"),
