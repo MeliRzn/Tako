@@ -109,7 +109,8 @@ class AuthApi(baseUrl: String) : AutoCloseable {
         id = optString("id"),
         email = optString("email"),
         username = optString("handle", optString("name")),
-        emailVerified = optBoolean("verified", optBoolean("email_verified", false)),
+        // User.verified is the social/scale badge, not email verification. Email verification is /v1/security.
+        emailVerified = optBoolean("email_verified", false),
         name = optString("name", optString("handle"))
     )
 

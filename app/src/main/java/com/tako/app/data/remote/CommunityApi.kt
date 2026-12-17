@@ -102,6 +102,16 @@ class CommunityApi(private val auth: AuthApi) : AutoCloseable {
 
     suspend fun notifications(token: String) = getJson("/v1/notifications", token)
     suspend fun inbox(token: String) = getJson("/v1/inbox", token)
+    suspend fun getCall(token: String, callId: String) = getJson("/v1/calls/${callId.pathPart()}", token)
+    suspend fun activeCalls(token: String) = getJson("/v1/calls?active=1", token)
+    suspend fun startCall(token: String, channelId: String, kind: String) = postJson(
+        "/v1/dms/${channelId.pathPart()}/calls", token, JSONObject().put("kind", kind)
+    )
+    suspend fun acceptCall(token: String, callId: String) = postJson("/v1/calls/${callId.pathPart()}/accept", token)
+    suspend fun declineCall(token: String, callId: String) = postJson("/v1/calls/${callId.pathPart()}/decline", token)
+    suspend fun endCall(token: String, callId: String) = postJson("/v1/calls/${callId.pathPart()}/end", token)
+    suspend fun callMeeting(token: String, callId: String) = postJson("/v1/calls/${callId.pathPart()}/meeting", token)
+    suspend fun channelMeeting(token: String, channelId: String) = postJson("/v1/channels/${channelId.pathPart()}/meeting", token)
     suspend fun markRead(token: String, channelId: String, through: Int) = postJson(
         "/v1/channels/${channelId.pathPart()}/read", token, JSONObject().put("through", through)
     )
@@ -191,6 +201,15 @@ class CommunityApi(private val auth: AuthApi) : AutoCloseable {
     fun liveEvents(token: String, channelId: String): Flow<String> = channelFlow {
         val socketBase = auth.baseUrl.replaceFirst("https://", "wss://").replaceFirst("http://", "ws://")
         auth.client.webSocket(urlString = "$socketBase/v1/channels/${channelId.pathPart()}/live") {
+            send(Frame.Text(JSONObject().put("token", token).toString()))
+            for (frame in incoming) if (frame is Frame.Text) trySend(frame.readText())
+        }
+    }
+
+    /** Personal event stream is read-only after the first-frame Tako token. */
+    fun personalEvents(token: String): Flow<String> = channelFlow {
+        val socketBase = auth.baseUrl.replaceFirst("https://", "wss://").replaceFirst("http://", "ws://")
+        auth.client.webSocket(urlString = "$socketBase/v1/events") {
             send(Frame.Text(JSONObject().put("token", token).toString()))
             for (frame in incoming) if (frame is Frame.Text) trySend(frame.readText())
         }

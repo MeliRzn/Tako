@@ -85,7 +85,7 @@ class AuthViewModel(
         viewModelScope.launch {
             val tokens = withContext(Dispatchers.IO) { sessions.read() }
             if (tokens != null) {
-                runCatching { PushRegistration.unregister(appContext, tokens.accessToken) }
+                runCatching { PushRegistration.unregister(appContext) }
                 runCatching { api.logout(tokens.accessToken) }
             }
             withContext(Dispatchers.IO) { sessions.clear() }

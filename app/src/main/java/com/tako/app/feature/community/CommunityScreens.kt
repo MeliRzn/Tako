@@ -62,12 +62,14 @@ private val Panel = Color(0xFF09090C)
 private val Raised = Color(0xFF15151A)
 private val Edge = Color(0xFF24242B)
 private val Accent = Color(0xFF716BFF)
+private const val MANAGE_SERVERS = "__manage_servers__"
 
 @Composable
 fun CommunitiesScreen(api: CommunityApi, token: String, onOpenChannel: (String) -> Unit = {}) {
     val scope = rememberCoroutineScope()
     var communities by remember { mutableStateOf<List<CommunityItem>>(emptyList()) }
     var channels by remember { mutableStateOf<List<ChannelItem>>(emptyList()) }
+    var friends by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var selectedCommunityId by rememberSaveable { mutableStateOf("") }
     var name by rememberSaveable { mutableStateOf("") }
     var invite by rememberSaveable { mutableStateOf("") }
@@ -79,8 +81,9 @@ fun CommunitiesScreen(api: CommunityApi, token: String, onOpenChannel: (String) 
         runCatching {
             communities = api.communities(token)
             channels = api.channels(token)
-            if (selectedCommunityId.isBlank() || communities.none { it.id == selectedCommunityId }) {
-                selectedCommunityId = communities.firstOrNull()?.id.orEmpty()
+            friends = runCatching { api.friends(token).asFriendList() }.getOrDefault(emptyList())
+            if (selectedCommunityId.isNotBlank() && selectedCommunityId != MANAGE_SERVERS && communities.none { it.id == selectedCommunityId }) {
+                selectedCommunityId = ""
             }
         }.onFailure { error = it.message ?: "Não foi possível carregar os servidores." }
         loading = false
@@ -96,7 +99,10 @@ fun CommunitiesScreen(api: CommunityApi, token: String, onOpenChannel: (String) 
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Box(
-                Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).background(Accent).clickable { selectedCommunityId = "" },
+                Modifier.size(48.dp).clip(RoundedCornerShape(16.dp))
+                    .background(if (selectedCommunityId.isBlank()) Accent else Raised)
+                    .border(1.dp, if (selectedCommunityId.isBlank()) Accent else Edge, RoundedCornerShape(16.dp))
+                    .clickable { selectedCommunityId = "" },
                 contentAlignment = Alignment.Center
             ) { Icon(Icons.Filled.ChatBubbleOutline, null, tint = Color.White) }
             Box(Modifier.size(40.dp, 1.dp).background(Edge))
@@ -116,7 +122,7 @@ fun CommunitiesScreen(api: CommunityApi, token: String, onOpenChannel: (String) 
                 }
                 item {
                     Box(
-                        Modifier.size(46.dp).clip(CircleShape).background(Raised).clickable { selectedCommunityId = "" },
+                        Modifier.size(46.dp).clip(CircleShape).background(Raised).clickable { selectedCommunityId = MANAGE_SERVERS },
                         contentAlignment = Alignment.Center
                     ) { Icon(Icons.Filled.Add, "Criar servidor", tint = Color(0xFF83D9A1)) }
                 }
@@ -130,8 +136,8 @@ fun CommunitiesScreen(api: CommunityApi, token: String, onOpenChannel: (String) 
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text(selectedCommunity?.name ?: "Servidores", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text("CANAIS E COMUNIDADES", style = MaterialTheme.typography.labelSmall, color = Color(0xFF8C8C98), letterSpacing = 1.sp)
+                    Text(selectedCommunity?.name ?: when (selectedCommunityId) { "" -> "Amigos"; MANAGE_SERVERS -> "Servidores"; else -> "Servidores" }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(when (selectedCommunityId) { "" -> "CONTATOS E MENSAGENS"; MANAGE_SERVERS -> "CRIAR OU ENTRAR"; else -> "CANAIS DO SERVIDOR" }, style = MaterialTheme.typography.labelSmall, color = Color(0xFF8C8C98), letterSpacing = 1.sp)
                 }
                 TextButton(onClick = { scope.launch { reload() } }) { Text("Atualizar", color = Color(0xFFA6A0FF)) }
             }
@@ -154,22 +160,40 @@ fun CommunitiesScreen(api: CommunityApi, token: String, onOpenChannel: (String) 
                                 Text(channel.mood, color = Color(0xFF777780), style = MaterialTheme.typography.labelSmall)
                             }
                         }
-                        item { Spacer(Modifier.height(10.dp)); SectionLabel("CONVITES") }
+                    } else if (selectedCommunityId.isBlank()) {
                         item {
-                            OutlinedTextField(
-                                value = invite,
-                                onValueChange = { invite = it.take(80) },
-                                label = { Text("Código de convite") },
-                                modifier = Modifier.fillMaxWidth(), singleLine = true
-                            )
-                            Button(
-                                onClick = { scope.launch {
-                                    runCatching { api.joinCommunity(token, invite.trim()) }
-                                        .onSuccess { invite = ""; reload() }
-                                        .onFailure { error = it.message ?: "Convite inválido." }
-                                } },
-                                enabled = invite.isNotBlank(), modifier = Modifier.fillMaxWidth()
-                            ) { Text("Entrar em servidor") }
+                            Text("Amigos", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(vertical = 12.dp))
+                        }
+                        item {
+                            Text("Seus contatos adicionados", color = Color(0xFF8E8E99), style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (friends.isEmpty()) item {
+                            Text("Seus amigos aparecerão aqui.", color = Color(0xFF8E8E99), modifier = Modifier.padding(vertical = 16.dp))
+                        } else items(friends, key = { it.optString("id") }) { friend ->
+                            val id = friend.optString("id")
+                            Row(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Raised)
+                                    .clickable {
+                                        if (id.isNotBlank()) scope.launch {
+                                            runCatching { api.openDm(token, id) }
+                                                .onSuccess { dm ->
+                                                    val channelId = (dm as? JSONObject)?.let {
+                                                        it.optString("id").ifBlank { it.optString("channel") }
+                                                    }.orEmpty()
+                                                    if (channelId.isNotBlank()) onOpenChannel(channelId)
+                                                    else error = "A API não retornou o canal da conversa."
+                                                }
+                                                .onFailure { error = it.message ?: "Não foi possível abrir a conversa." }
+                                        }
+                                    }.padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                ServerBadge(friend.optString("name", friend.optString("handle", "?")), Modifier.size(44.dp))
+                                Column(Modifier.padding(start = 12.dp)) {
+                                    Text(friend.optString("name", friend.optString("handle", "Amigo")), color = Color.White, fontWeight = FontWeight.SemiBold)
+                                    Text("Abrir conversa", color = Color(0xFF8E8E99), style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
                         }
                     } else {
                         item {
@@ -208,6 +232,15 @@ fun CommunitiesScreen(api: CommunityApi, token: String, onOpenChannel: (String) 
             }
         }
     }
+}
+
+private fun Any.asFriendList(): List<JSONObject> {
+    val array = when (this) {
+        is org.json.JSONArray -> this
+        is JSONObject -> optJSONArray("friends") ?: optJSONArray("items") ?: optJSONArray("users")
+        else -> null
+    } ?: return emptyList()
+    return (0 until array.length()).mapNotNull(array::optJSONObject)
 }
 
 @Composable
