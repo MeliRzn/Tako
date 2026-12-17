@@ -483,6 +483,7 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
     LaunchedEffect(token, initialChannelId) { refreshChannels() }
     LaunchedEffect(token, selected?.id) {
         val active = selected ?: return@LaunchedEffect
+        messages = emptyList()
         initialPositionRestored = false
         refreshMessages(active)
         while (true) {
@@ -909,7 +910,9 @@ private fun VoiceMessagePlayer(api: CommunityApi, token: String, fileId: String,
     ) {
         IconButton(
             onClick = {
-                if (playing) {
+                if (loading) {
+                    Unit
+                } else if (playing) {
                     safelyPause()
                 } else {
                     val current = player
