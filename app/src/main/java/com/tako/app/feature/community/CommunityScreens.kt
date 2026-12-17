@@ -259,6 +259,7 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
     val context = LocalContext.current
     var channels by remember { mutableStateOf<List<ChannelItem>>(emptyList()) }
     var communities by remember { mutableStateOf<List<CommunityItem>>(emptyList()) }
+    var conversationChannelIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var selectedCommunityId by rememberSaveable { mutableStateOf("") }
     var selected by remember { mutableStateOf<ChannelItem?>(null) }
     var messages by remember { mutableStateOf<List<ChatMessage>>(emptyList()) }
@@ -282,6 +283,7 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
             val allChannels = api.channels(token)
             communities = api.communities(token)
             val conversations = runCatching { api.conversationDetails(token, currentUserId) }.getOrDefault(emptyList())
+            conversationChannelIds = conversations.map { it.channelId }.toSet()
             val conversationByChannel = conversations.associateBy { it.channelId }
             val directOrder = conversations.withIndex().associate { it.value.channelId to it.index }
             channels = allChannels.map { channel ->
@@ -364,7 +366,7 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
         recorder = null
         recordingFile = null
         isRecording = false
-        if (!stopped || duration < 300) {
+        if (!stopped || duration < 1_000) {
             output.delete()
             error = "Gravação muito curta ou inválida. Grave por pelo menos um segundo."
             return
@@ -533,7 +535,9 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
                 Text("MENSAGENS", style = MaterialTheme.typography.labelSmall, color = Color(0xFF8B8B96), fontWeight = FontWeight.Bold, letterSpacing = 1.sp, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
                 if (loading) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Accent) }
                 else {
-                    val directChannels = channels.filter { it.communityId.isBlank() && it.name.contains(search, true) }
+                    val directChannels = channels.filter {
+                        it.communityId.isBlank() && it.id in conversationChannelIds && it.name.contains(search, true)
+                    }
                     if (directChannels.isEmpty()) Text("Suas conversas aparecerão aqui.", color = Color(0xFF8D8D97), modifier = Modifier.padding(top = 20.dp))
                     else LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         items(directChannels, key = { it.id }) { channel ->
