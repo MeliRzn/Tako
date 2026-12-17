@@ -59,6 +59,11 @@ class CommunityApi(private val auth: AuthApi) : AutoCloseable {
         ChannelItem(item.optString("id"), item.optString("name"), item.optString("mood"), item.optString("community"))
     }
 
+    suspend fun conversationOrder(token: String): List<String> =
+        JSONArray(request("GET", "/v1/conversations", token)).items { item ->
+            item.optJSONObject("channel")?.optString("id").orEmpty()
+        }.filter { it.isNotBlank() }
+
     suspend fun messages(token: String, channelId: String, after: Int = 0): List<ChatMessage> = JSONArray(
         request("GET", "/v1/channels/${channelId.pathPart()}/messages?after=$after", token)
     ).items { item ->
