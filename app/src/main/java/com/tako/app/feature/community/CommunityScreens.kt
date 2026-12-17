@@ -423,7 +423,7 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
             }
             OutlinedTextField(value = search, onValueChange = { search = it }, label = { Text("Buscar conversas") }, modifier = Modifier.fillMaxWidth(), singleLine = true, leadingIcon = { Icon(Icons.Filled.ChatBubbleOutline, null) })
             Spacer(Modifier.height(12.dp))
-            Text("CANAIS RECENTES", style = MaterialTheme.typography.labelSmall, color = Color(0xFF8B8B96), fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text("GRUPOS E CONVERSAS", style = MaterialTheme.typography.labelSmall, color = Color(0xFF8B8B96), fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             Spacer(Modifier.height(6.dp))
             if (loading) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Accent) }
             else if (channels.isEmpty()) Text("Suas conversas aparecerão aqui.", color = Color(0xFF8D8D97), modifier = Modifier.padding(top = 20.dp))
@@ -435,11 +435,12 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(Modifier.size(48.dp).clip(CircleShape).background(Raised), contentAlignment = Alignment.Center) {
-                            Text(channel.name.firstOrNull()?.uppercase() ?: "?", color = Color.White, fontWeight = FontWeight.Bold)
+                            if (channel.communityId.isNotBlank()) Icon(Icons.Filled.Groups, contentDescription = "Grupo", tint = Accent)
+                            else Text(channel.name.firstOrNull()?.uppercase() ?: "?", color = Color.White, fontWeight = FontWeight.Bold)
                         }
                         Column(Modifier.weight(1f).padding(start = 12.dp)) {
                             Text(channel.name, color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                            Text(if (channel.communityId.isNotBlank()) "# ${channel.mood} · servidor" else channel.mood, color = Color(0xFF94949E), style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                            Text(if (channel.communityId.isNotBlank()) "Grupo · ${channel.mood}" else channel.mood, color = Color(0xFF94949E), style = MaterialTheme.typography.bodySmall, maxLines = 1)
                         }
                     }
                 }
@@ -455,7 +456,7 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
                 TextButton(onClick = { selected = null; messages = emptyList() }) { Text("‹") }
                 Column(Modifier.weight(1f)) {
                     Text(channel.name, color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
-                    Text(if (channel.communityId.isNotBlank()) "Servidor · ${channel.mood}" else "Conversa privada", color = Color(0xFF8E8E99), style = MaterialTheme.typography.labelSmall)
+                    Text(if (channel.communityId.isNotBlank()) "Grupo · ${channel.mood}" else "Conversa privada", color = Color(0xFF8E8E99), style = MaterialTheme.typography.labelSmall)
                 }
                 if (channel.communityId.isBlank()) {
                     TextButton(onClick = {
