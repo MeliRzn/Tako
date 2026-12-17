@@ -29,6 +29,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -48,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -55,8 +57,6 @@ import com.tako.app.data.remote.ChannelItem
 import com.tako.app.data.remote.ChatMessage
 import com.tako.app.data.remote.CommunityApi
 import com.tako.app.data.remote.CommunityItem
-import com.tako.app.ui.components.TakoUserIdentity
-import com.tako.app.ui.components.TakoUserProfile
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
@@ -77,6 +77,9 @@ fun CommunitiesScreen(api: CommunityApi, token: String, onOpenChannel: (String) 
     var name by rememberSaveable { mutableStateOf("") }
     var invite by rememberSaveable { mutableStateOf("") }
     var loading by remember { mutableStateOf(true) }
+    var showCreateGroup by rememberSaveable { mutableStateOf(false) }
+    var groupName by rememberSaveable { mutableStateOf("") }
+    var selectedParticipantIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var error by remember { mutableStateOf<String?>(null) }
 
     suspend fun reload() {
@@ -95,6 +98,46 @@ fun CommunitiesScreen(api: CommunityApi, token: String, onOpenChannel: (String) 
     LaunchedEffect(token) { reload() }
     val selectedCommunity = communities.firstOrNull { it.id == selectedCommunityId }
     val communityChannels = channels.filter { it.communityId == selectedCommunityId }
+
+    if (showCreateGroup) {
+        AlertDialog(
+            onDismissRequest = { showCreateGroup = false },
+            title = { Text("Criar grupo") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(groupName, { groupName = it.take(48) }, label = { Text("Nome do grupo") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Text("Escolha participantes", style = MaterialTheme.typography.labelLarge)
+                    LazyColumn(Modifier.height(220.dp)) {
+                        items(friends, key = { "group-member:${it.optString("id")}" }) { friend ->
+                            val id = friend.optString("id")
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(checked = id in selectedParticipantIds, onCheckedChange = { checked ->
+                                    selectedParticipantIds = if (checked) selectedParticipantIds + id else selectedParticipantIds - id
+                                })
+                                Text(friend.optString("name", friend.optString("handle", "Usuário")), color = Color.White)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val participants = org.json.JSONArray().apply { selectedParticipantIds.forEach { put(it) } }
+                    scope.launch {
+                        runCatching { api.createGroup(token, groupName.trim(), participants) }
+                            .onSuccess {
+                                showCreateGroup = false
+                                groupName = ""
+                                selectedParticipantIds = emptySet()
+                                reload()
+                            }
+                            .onFailure { error = it.message ?: "Não foi possível criar o grupo." }
+                    }
+                }, enabled = groupName.isNotBlank() && selectedParticipantIds.isNotEmpty()) { Text("Criar") }
+            },
+            dismissButton = { TextButton(onClick = { showCreateGroup = false }) { Text("Cancelar") } }
+        )
+    }
 
     Row(Modifier.fillMaxSize().background(Color.Black)) {
         Column(
@@ -140,7 +183,9 @@ fun CommunitiesScreen(api: CommunityApi, token: String, onOpenChannel: (String) 
                     Text(selectedCommunity?.name ?: "Contatos e grupos", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     Text(if (selectedCommunity == null) "PESSOAS E COMUNIDADES" else "CANAIS DA COMUNIDADE", style = MaterialTheme.typography.labelSmall, color = Color(0xFF8C8C98), letterSpacing = 1.sp)
                 }
-                TextButton(onClick = { scope.launch { reload() } }) { Text("Atualizar", color = Color(0xFFA6A0FF)) }
+                TextButton(onClick = {
+                    if (selectedCommunity == null) showCreateGroup = true else scope.launch { reload() }
+                }) { Text(if (selectedCommunity == null) "＋ Grupo" else "Atualizar", color = Color(0xFFA6A0FF)) }
             }
             if (loading) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Accent) }
             else {
@@ -203,7 +248,7 @@ fun CommunitiesScreen(api: CommunityApi, token: String, onOpenChannel: (String) 
                             ) {
                                 ServerBadge(friend.optString("name", friend.optString("handle", "?")), Modifier.size(46.dp).clip(CircleShape))
                                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                                    TakoUserIdentity(TakoUserProfile.fromJson(friend), fontSize = 16.sp, badgeSize = 17.dp, color = Color.White)
+                                    ContactIdentity(friend)
                                     Text("Toque para conversar", color = Color(0xFF8E8E99), style = MaterialTheme.typography.bodySmall)
                                 }
                                 Icon(Icons.Filled.ChatBubbleOutline, null, tint = Accent)
@@ -254,6 +299,24 @@ private fun Any.asUserList(key: String): List<JSONObject> {
         else -> null
     } ?: return emptyList()
     return (0 until array.length()).mapNotNull(array::optJSONObject)
+}
+
+@Composable
+private fun ContactIdentity(profile: JSONObject) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Text(
+            profile.optString("name", profile.optString("handle", "Usuário")),
+            modifier = Modifier.weight(1f, fill = false),
+            color = Color.White,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        if (profile.optBoolean("founder")) Text("Fundador", color = Color(0xFF161324), style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0xFFB7ADFF)).padding(horizontal = 6.dp, vertical = 3.dp))
+        if (profile.optBoolean("verified")) Text("Verificado", color = Color(0xFFBFE1FF), style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0xFF163454)).padding(horizontal = 6.dp, vertical = 3.dp))
+    }
 }
 
 @Composable

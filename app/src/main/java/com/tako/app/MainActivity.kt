@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -297,13 +296,12 @@ private fun ProfileHome(user: AuthUser, onLogout: () -> Unit, api: CommunityApi,
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
             Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(displayName, Modifier.widthIn(max = 250.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                Text(displayName, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = Color.White)
                 if (founder) Text("Fundador", color = Color(0xFF161324), style = MaterialTheme.typography.labelSmall,
                     modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0xFFB7ADFF)).padding(horizontal = 8.dp, vertical = 4.dp))
-                if (verified) Box(Modifier.size(22.dp).clip(CircleShape).background(Color(0xFF4B9CFF)), contentAlignment = Alignment.Center) {
-                    Text("✓", color = Color.White, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Black)
-                }
+                if (verified) Text("Verificado", color = Color(0xFFBFE1FF), style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0xFF163454)).padding(horizontal = 8.dp, vertical = 4.dp))
             }
             Text("@${user.username}", style = MaterialTheme.typography.bodyMedium, color = Color(0xFFB7B7C0))
             if (user.email.isNotBlank()) Text(user.email, style = MaterialTheme.typography.bodySmall, color = Color(0xFF888894))
