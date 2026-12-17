@@ -61,7 +61,13 @@ class CommunityApi(private val auth: AuthApi) : AutoCloseable {
         request("GET", "/v1/channels/${channelId.pathPart()}/messages?after=$after", token)
     ).items { item ->
         val author = item.optJSONObject("author")
-        ChatMessage(item.optInt("id"), author?.optString("name").orEmpty().ifBlank { "Pessoa" }, item.optString("text"))
+        ChatMessage(
+            item.optInt("id"),
+            author?.optString("name").orEmpty().ifBlank { "Pessoa" },
+            item.optString("text"),
+            author?.optString("id").orEmpty(),
+            item.optString("attachment")
+        )
     }
 
     suspend fun createCommunity(token: String, name: String) =
@@ -80,6 +86,34 @@ class CommunityApi(private val auth: AuthApi) : AutoCloseable {
 
     suspend fun sendMessage(token: String, channelId: String, text: String) =
         postJson("/v1/channels/${channelId.pathPart()}/messages", token, JSONObject().put("text", text))
+
+    suspend fun sendAttachment(token: String, channelId: String, fileId: String, text: String = "") =
+        postJson("/v1/channels/${channelId.pathPart()}/messages", token, JSONObject().apply {
+            if (text.isNotBlank()) put("text", text)
+            put("attachment", fileId)
+        })
+
+    suspend fun uploadProfileImage(token: String, kind: String, bytes: ByteArray, mimeType: String) {
+        require(kind == "avatar" || kind == "banner") { "Tipo de imagem inválido." }
+        val maxBytes = if (kind == "avatar") 4 * 1024 * 1024 else 8 * 1024 * 1024
+        require(bytes.isNotEmpty() && bytes.size <= maxBytes) { "Imagem vazia ou acima do limite permitido." }
+        val response = auth.client.put("${auth.baseUrl}/v1/me/$kind") {
+            bearerAuth(token)
+            contentType(ContentType.parse(mimeType))
+            setBody(bytes)
+        }
+        val body = response.bodyAsText()
+        if (response.status.value !in 200..299) throw AuthApiException(errorMessage(body, response.status.value), response.status.value)
+    }
+
+    suspend fun userImage(token: String, userId: String, kind: String): ByteArray {
+        require(kind == "avatar" || kind == "banner") { "Tipo de imagem inválido." }
+        val response = auth.client.get("${auth.baseUrl}/v1/users/${userId.pathPart()}/$kind") {
+            bearerAuth(token)
+        }
+        if (response.status.value !in 200..299) throw AuthApiException(errorMessage(response.bodyAsText(), response.status.value), response.status.value)
+        return response.bodyAsBytes()
+    }
 
     suspend fun searchMessages(token: String, channelId: String, query: String) = getJson(
         "/v1/channels/${channelId.pathPart()}/search?q=${query.queryPart()}", token
@@ -212,4 +246,4 @@ private inline fun <T> JSONArray.items(transform: (JSONObject) -> T): List<T> =
 
 data class CommunityItem(val id: String, val name: String)
 data class ChannelItem(val id: String, val name: String, val mood: String, val communityId: String)
-data class ChatMessage(val id: Int, val author: String, val text: String)
+data class ChatMessage(val id: Int, val author: String, val text: String, val authorId: String = "", val attachment: String = "")
