@@ -59,10 +59,25 @@ class CommunityApi(private val auth: AuthApi) : AutoCloseable {
         ChannelItem(item.optString("id"), item.optString("name"), item.optString("mood"), item.optString("community"))
     }
 
-    suspend fun conversationOrder(token: String): List<String> =
+    suspend fun conversationDetails(token: String, currentUserId: String): List<ConversationSummary> =
         JSONArray(request("GET", "/v1/conversations", token)).items { item ->
-            item.optJSONObject("channel")?.optString("id").orEmpty()
-        }.filter { it.isNotBlank() }
+            val channel = item.optJSONObject("channel")
+            val channelId = channel?.optString("id").orEmpty()
+            val members = item.optJSONArray("members") ?: channel?.optJSONArray("participants") ?: JSONArray()
+            val peers = (0 until members.length()).mapNotNull { index ->
+                val raw = members.optJSONObject(index) ?: return@mapNotNull null
+                val member = raw.optJSONObject("user") ?: raw
+                val id = member.optString("id").ifBlank { raw.optString("user_id") }
+                if (id.isBlank() || id == currentUserId) return@mapNotNull null
+                ConversationMember(
+                    id = id,
+                    name = member.optString("name").ifBlank { member.optString("handle") }.ifBlank { "Contato" },
+                    verified = member.optBoolean("verified", false)
+                )
+            }
+            val last = item.optJSONObject("last_message")
+            ConversationSummary(channelId, peers.firstOrNull(), members.length(), last?.optString("text").orEmpty(), item.optInt("unread", 0))
+        }.filter { it.channelId.isNotBlank() }
 
     suspend fun messages(token: String, channelId: String, after: Int = 0): List<ChatMessage> = JSONArray(
         request("GET", "/v1/channels/${channelId.pathPart()}/messages?after=$after", token)
@@ -183,14 +198,21 @@ class CommunityApi(private val auth: AuthApi) : AutoCloseable {
         if (starred) putJson(route, token) else delete(route, token)
     }
 
-    suspend fun uploadFile(token: String, channelId: String, bytes: ByteArray): JSONObject {
-        require(bytes.size <= 8 * 1024 * 1024) { "O arquivo excede o limite de 8 MiB." }
+    suspend fun uploadFile(token: String, channelId: String, bytes: ByteArray, mimeType: String = "application/octet-stream"): JSONObject {
+        require(bytes.isNotEmpty() && bytes.size <= 8 * 1024 * 1024) { "Arquivo vazio ou acima do limite de 8 MiB." }
         val response = auth.client.post("${auth.baseUrl}/v1/channels/${channelId.pathPart()}/files") {
-            bearerAuth(token); contentType(ContentType.Application.OctetStream); setBody(bytes)
+            bearerAuth(token); contentType(ContentType.parse(mimeType)); setBody(bytes)
         }
         val text = response.bodyAsText()
         if (response.status.value !in 200..299) throw AuthApiException(errorMessage(text, response.status.value), response.status.value)
         return JSONObject(text)
+    }
+
+    suspend fun badgeImage(token: String, kind: String): ByteArray {
+        require(kind == "verified" || kind == "founder") { "Selo inválido." }
+        val response = auth.client.get("${auth.baseUrl}/v1/badges/${kind}.png") { bearerAuth(token) }
+        if (response.status.value !in 200..299) throw AuthApiException(errorMessage(response.bodyAsText(), response.status.value), response.status.value)
+        return response.bodyAsBytes()
     }
 
     suspend fun downloadFile(token: String, fileId: String): ByteArray {
@@ -275,5 +297,11 @@ private inline fun <T> JSONArray.items(transform: (JSONObject) -> T): List<T> =
     (0 until length()).mapNotNull { index -> optJSONObject(index)?.let(transform) }
 
 data class CommunityItem(val id: String, val name: String)
-data class ChannelItem(val id: String, val name: String, val mood: String, val communityId: String)
+data class ConversationMember(val id: String, val name: String, val verified: Boolean)
+data class ConversationSummary(val channelId: String, val peer: ConversationMember?, val memberCount: Int, val lastMessage: String, val unread: Int)
+data class ChannelItem(
+    val id: String, val name: String, val mood: String, val communityId: String,
+    val peerId: String = "", val peerVerified: Boolean = false, val memberCount: Int = 0,
+    val lastMessage: String = "", val unreadCount: Int = 0
+)
 data class ChatMessage(val id: Int, val author: String, val text: String, val authorId: String = "", val attachment: String = "", val voiceDurationMs: Int = 0)
