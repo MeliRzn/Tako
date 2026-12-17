@@ -277,7 +277,7 @@ fun CommunitiesScreen(api: CommunityApi, token: String, initialCommunityId: Stri
                                             runCatching { api.openDm(token, friendId) }
                                                 .onSuccess { dm ->
                                                     val channelId = (dm as? JSONObject)?.let { it.optString("id").ifBlank { it.optString("channel_id") } }.orEmpty()
-                                                    if (channelId.isNotBlank()) onOpenChannel(channelId)
+                                                    if (channelId.isNotBlank()) onOpenChannel(channelId, "")
                                                     else error = "A API não retornou o identificador da conversa."
                                                 }
                                                 .onFailure { error = it.message ?: "Não foi possível abrir a conversa." }
