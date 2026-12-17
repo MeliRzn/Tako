@@ -2,6 +2,7 @@ package com.tako.app
 
 import android.os.Bundle
 import android.graphics.BitmapFactory
+import java.io.ByteArrayOutputStream
 import android.os.Build
 import android.Manifest
 import androidx.activity.ComponentActivity
@@ -256,8 +257,13 @@ private fun ProfileHome(user: AuthUser, onLogout: () -> Unit, api: CommunityApi,
         if (uri != null) scope.launch {
             runCatching {
                 val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("Não foi possível ler a imagem.")
-                api.uploadProfileImage(token, "avatar", bytes, context.contentResolver.getType(uri) ?: "image/jpeg")
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() ?: error("Imagem inválida.")
+                val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: error("Formato de imagem não reconhecido.")
+                val converted = ByteArrayOutputStream().use { stream ->
+                    decoded.compress(Bitmap.CompressFormat.JPEG, 90, stream)
+                    stream.toByteArray()
+                }
+                api.uploadProfileImage(token, "avatar", converted, "image/jpeg")
+                decoded.asImageBitmap()
             }.onSuccess { avatarImage = it; notice = "Foto de perfil atualizada." }
                 .onFailure { notice = it.message ?: "Falha ao atualizar a foto." }
         }
@@ -266,8 +272,13 @@ private fun ProfileHome(user: AuthUser, onLogout: () -> Unit, api: CommunityApi,
         if (uri != null) scope.launch {
             runCatching {
                 val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("Não foi possível ler a imagem.")
-                api.uploadProfileImage(token, "banner", bytes, context.contentResolver.getType(uri) ?: "image/jpeg")
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() ?: error("Imagem inválida.")
+                val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: error("Formato de imagem não reconhecido.")
+                val converted = ByteArrayOutputStream().use { stream ->
+                    decoded.compress(Bitmap.CompressFormat.JPEG, 90, stream)
+                    stream.toByteArray()
+                }
+                api.uploadProfileImage(token, "banner", converted, "image/jpeg")
+                decoded.asImageBitmap()
             }.onSuccess { bannerImage = it; notice = "Banner atualizado." }
                 .onFailure { notice = it.message ?: "Falha ao atualizar o banner." }
         }
