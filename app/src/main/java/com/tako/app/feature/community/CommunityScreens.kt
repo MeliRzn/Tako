@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,6 +29,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -53,6 +55,8 @@ import com.tako.app.data.remote.ChannelItem
 import com.tako.app.data.remote.ChatMessage
 import com.tako.app.data.remote.CommunityApi
 import com.tako.app.data.remote.CommunityItem
+import com.tako.app.ui.components.TakoUserIdentity
+import com.tako.app.ui.components.TakoUserProfile
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
@@ -68,6 +72,7 @@ fun CommunitiesScreen(api: CommunityApi, token: String, onOpenChannel: (String) 
     val scope = rememberCoroutineScope()
     var communities by remember { mutableStateOf<List<CommunityItem>>(emptyList()) }
     var channels by remember { mutableStateOf<List<ChannelItem>>(emptyList()) }
+    var friends by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var selectedCommunityId by rememberSaveable { mutableStateOf("") }
     var name by rememberSaveable { mutableStateOf("") }
     var invite by rememberSaveable { mutableStateOf("") }
@@ -79,8 +84,10 @@ fun CommunitiesScreen(api: CommunityApi, token: String, onOpenChannel: (String) 
         runCatching {
             communities = api.communities(token)
             channels = api.channels(token)
-            if (selectedCommunityId.isBlank() || communities.none { it.id == selectedCommunityId }) {
-                selectedCommunityId = communities.firstOrNull()?.id.orEmpty()
+            runCatching { friends = api.friends(token).asUserList("friends") }
+                .onFailure { friends = emptyList() }
+            if (selectedCommunityId.isNotBlank() && communities.none { it.id == selectedCommunityId }) {
+                selectedCommunityId = ""
             }
         }.onFailure { error = it.message ?: "Não foi possível carregar os servidores." }
         loading = false
@@ -130,8 +137,8 @@ fun CommunitiesScreen(api: CommunityApi, token: String, onOpenChannel: (String) 
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text(selectedCommunity?.name ?: "Servidores", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text("CANAIS E COMUNIDADES", style = MaterialTheme.typography.labelSmall, color = Color(0xFF8C8C98), letterSpacing = 1.sp)
+                    Text(selectedCommunity?.name ?: "Contatos e grupos", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(if (selectedCommunity == null) "PESSOAS E COMUNIDADES" else "CANAIS DA COMUNIDADE", style = MaterialTheme.typography.labelSmall, color = Color(0xFF8C8C98), letterSpacing = 1.sp)
                 }
                 TextButton(onClick = { scope.launch { reload() } }) { Text("Atualizar", color = Color(0xFFA6A0FF)) }
             }
@@ -173,7 +180,37 @@ fun CommunitiesScreen(api: CommunityApi, token: String, onOpenChannel: (String) 
                         }
                     } else {
                         item {
-                            Text("Seus servidores", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(vertical = 12.dp))
+                            Text("Contatos", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp, bottom = 10.dp))
+                        }
+                        if (friends.isEmpty()) item {
+                            Text("Seus contatos aparecerão aqui quando a API retornar amizades.", color = Color(0xFF8E8E99), modifier = Modifier.padding(vertical = 10.dp))
+                        } else items(friends, key = { "contact:${it.optString("id")}" }) { friend ->
+                            Row(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Raised)
+                                    .clickable {
+                                        val friendId = friend.optString("id")
+                                        if (friendId.isNotBlank()) scope.launch {
+                                            runCatching { api.openDm(token, friendId) }
+                                                .onSuccess { dm ->
+                                                    val channelId = (dm as? JSONObject)?.let { it.optString("id").ifBlank { it.optString("channel_id") } }.orEmpty()
+                                                    if (channelId.isNotBlank()) onOpenChannel(channelId)
+                                                    else error = "A API não retornou o identificador da conversa."
+                                                }
+                                                .onFailure { error = it.message ?: "Não foi possível abrir a conversa." }
+                                        }
+                                    }.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                ServerBadge(friend.optString("name", friend.optString("handle", "?")), Modifier.size(46.dp).clip(CircleShape))
+                                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                    TakoUserIdentity(TakoUserProfile.fromJson(friend), fontSize = 16.sp, badgeSize = 17.dp, color = Color.White)
+                                    Text("Toque para conversar", color = Color(0xFF8E8E99), style = MaterialTheme.typography.bodySmall)
+                                }
+                                Icon(Icons.Filled.ChatBubbleOutline, null, tint = Accent)
+                            }
+                        }
+                        item {
+                            Text("Grupos e comunidades", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 18.dp, bottom = 10.dp))
                         }
                         items(communities, key = { it.id }) { item ->
                             Row(
@@ -210,6 +247,15 @@ fun CommunitiesScreen(api: CommunityApi, token: String, onOpenChannel: (String) 
     }
 }
 
+private fun Any.asUserList(key: String): List<JSONObject> {
+    val array = when (this) {
+        is org.json.JSONArray -> this
+        is JSONObject -> optJSONArray(key) ?: optJSONArray("items") ?: optJSONArray("users")
+        else -> null
+    } ?: return emptyList()
+    return (0 until array.length()).mapNotNull(array::optJSONObject)
+}
+
 @Composable
 private fun ServerBadge(name: String, modifier: Modifier = Modifier) {
     Box(modifier.clip(RoundedCornerShape(15.dp)).background(Accent), contentAlignment = Alignment.Center) {
@@ -230,6 +276,7 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
     var messages by remember { mutableStateOf<List<ChatMessage>>(emptyList()) }
     var draft by rememberSaveable { mutableStateOf("") }
     var search by rememberSaveable { mutableStateOf("") }
+    var conversationFilter by rememberSaveable { mutableStateOf("Todas") }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     suspend fun refreshChannels() {
@@ -260,26 +307,63 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
     }
 
     if (selected == null) {
-        Column(Modifier.fillMaxSize().background(Color.Black).padding(horizontal = 18.dp)) {
-            Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("Mensagens", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                TextButton(onClick = { scope.launch { refreshChannels() } }) { Text("＋", style = MaterialTheme.typography.headlineMedium, color = Accent) }
+        Column(Modifier.fillMaxSize().background(Color.Black).padding(horizontal = 16.dp)) {
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column {
+                    Text("Conversas", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Text("Suas mensagens e grupos", style = MaterialTheme.typography.bodySmall, color = Color(0xFF94949E))
+                }
+                TextButton(onClick = { scope.launch { refreshChannels() } }) {
+                    Box(Modifier.size(42.dp).clip(CircleShape).background(Raised), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Filled.Add, "Atualizar conversas", tint = Accent)
+                    }
+                }
             }
-            OutlinedTextField(value = search, onValueChange = { search = it }, label = { Text("Buscar conversas") }, modifier = Modifier.fillMaxWidth(), singleLine = true, leadingIcon = { Icon(Icons.Filled.ChatBubbleOutline, null) })
-            Spacer(Modifier.height(12.dp))
-            Text("CANAIS RECENTES", style = MaterialTheme.typography.labelSmall, color = Color(0xFF8B8B96), fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-            Spacer(Modifier.height(6.dp))
+            OutlinedTextField(
+                value = search, onValueChange = { search = it },
+                placeholder = { Text("Buscar conversas") },
+                modifier = Modifier.fillMaxWidth(), singleLine = true,
+                shape = RoundedCornerShape(18.dp),
+                leadingIcon = { Icon(Icons.Filled.ChatBubbleOutline, null) }
+            )
+            LazyRow(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(listOf("Todas", "Privadas", "Comunidades")) { filter ->
+                    FilterChip(
+                        selected = conversationFilter == filter,
+                        onClick = { conversationFilter = filter },
+                        label = { Text(filter) },
+                        shape = RoundedCornerShape(18.dp)
+                    )
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("RECENTES", style = MaterialTheme.typography.labelSmall, color = Color(0xFF8B8B96), fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Spacer(Modifier.weight(1f))
+                Text("${channels.size}", style = MaterialTheme.typography.labelSmall, color = Color(0xFF8B8B96))
+            }
             if (loading) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Accent) }
             else if (channels.isEmpty()) Text("Suas conversas aparecerão aqui.", color = Color(0xFF8D8D97), modifier = Modifier.padding(top = 20.dp))
             else LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                items(channels.filter { it.name.contains(search, true) }, key = { it.id }) { channel ->
+                items(channels.filter { channel ->
+                    channel.name.contains(search, true) && when (conversationFilter) {
+                        "Privadas" -> channel.communityId.isBlank()
+                        "Comunidades" -> channel.communityId.isNotBlank()
+                        else -> true
+                    }
+                }, key = { it.id }) { channel ->
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable { selected = channel }
                             .padding(horizontal = 8.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(Modifier.size(48.dp).clip(CircleShape).background(Raised), contentAlignment = Alignment.Center) {
-                            Text(channel.name.firstOrNull()?.uppercase() ?: "?", color = Color.White, fontWeight = FontWeight.Bold)
+                        Box(
+                            Modifier.size(52.dp)
+                                .clip(if (channel.communityId.isNotBlank()) RoundedCornerShape(17.dp) else CircleShape)
+                                .background(if (channel.communityId.isNotBlank()) Color(0xFF28243D) else Raised),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (channel.communityId.isNotBlank()) Icon(Icons.Filled.Groups, null, tint = Color(0xFFB7ADFF))
+                            else Text(channel.name.firstOrNull()?.uppercase() ?: "?", color = Color.White, fontWeight = FontWeight.Bold)
                         }
                         Column(Modifier.weight(1f).padding(start = 12.dp)) {
                             Text(channel.name, color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)

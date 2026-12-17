@@ -95,7 +95,10 @@ class AuthApi(baseUrl: String) : AutoCloseable {
         val user = getJSONObject("user").toAuthUser()
         val expiresAt = optString("expires_at")
         val remaining = runCatching {
-            java.time.Instant.parse(expiresAt).epochSecond - java.time.Instant.now().epochSecond
+            val formatter = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US).apply {
+                timeZone = java.util.TimeZone.getTimeZone("UTC")
+            }
+            (formatter.parse(expiresAt)?.time?.div(1000) ?: return@runCatching 86_400L) - (System.currentTimeMillis() / 1000)
         }.getOrDefault(86_400L)
         return AuthSession(
             accessToken = getString("token"),
@@ -109,8 +112,12 @@ class AuthApi(baseUrl: String) : AutoCloseable {
         id = optString("id"),
         email = optString("email"),
         username = optString("handle", optString("name")),
-        emailVerified = optBoolean("verified", optBoolean("email_verified", false)),
-        name = optString("name", optString("handle"))
+        emailVerified = optBoolean("email_verified", false),
+        name = optString("name", optString("handle")),
+        founder = optBoolean("founder", false),
+        verified = optBoolean("verified", false),
+        followersCount = if (has("followers_count") && !isNull("followers_count")) optLong("followers_count") else null,
+        followingCount = if (has("following_count") && !isNull("following_count")) optLong("following_count") else null
     )
 
     override fun close() = client.close()
@@ -121,7 +128,11 @@ data class AuthUser(
     val email: String,
     val username: String,
     val emailVerified: Boolean,
-    val name: String = username
+    val name: String = username,
+    val founder: Boolean = false,
+    val verified: Boolean = false,
+    val followersCount: Long? = null,
+    val followingCount: Long? = null
 )
 data class AuthSession(val accessToken: String, val refreshToken: String, val expiresInSeconds: Long, val user: AuthUser)
 sealed interface RegistrationResult {

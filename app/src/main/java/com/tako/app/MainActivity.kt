@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -65,6 +66,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
@@ -130,12 +132,12 @@ private fun SignedInShell(user: AuthUser, accessToken: String, communityApi: Com
         ) showNotificationPrompt = true
     }
     val destinations = listOf(
-        Destination("Comunidades", Icons.Filled.Groups),
+        Destination("Contatos", Icons.Filled.Groups),
         Destination("Conversas", Icons.Filled.ChatBubbleOutline),
         Destination("Perfil", Icons.Filled.PersonOutline),
-        Destination("Ajustes", Icons.Filled.Settings)
+        Destination("Mais", Icons.Filled.Settings)
     )
-    var selected by rememberSaveable { mutableIntStateOf(0) }
+    var selected by rememberSaveable { mutableIntStateOf(1) }
     var pendingChannelId by rememberSaveable { mutableStateOf<String?>(null) }
 
     if (showNotificationPrompt) {
@@ -177,8 +179,8 @@ private fun SignedInShell(user: AuthUser, accessToken: String, communityApi: Com
         }
     ) { insets ->
         Column(
-            modifier = Modifier.fillMaxSize().padding(insets).padding(horizontal = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(22.dp)
+            modifier = Modifier.fillMaxSize().padding(insets).padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
                 modifier = Modifier.padding(top = 8.dp),
@@ -186,7 +188,7 @@ private fun SignedInShell(user: AuthUser, accessToken: String, communityApi: Com
             ) {
                 Box(
                     modifier = Modifier
-                        .size(56.dp)
+                        .size(44.dp)
                         .background(Color(0xFF08080B), RoundedCornerShape(16.dp))
                         .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f), RoundedCornerShape(16.dp)),
                     contentAlignment = Alignment.Center
@@ -195,7 +197,7 @@ private fun SignedInShell(user: AuthUser, accessToken: String, communityApi: Com
                         painter = painterResource(R.drawable.tako_mascot),
                         contentDescription = "Mascote do TAKO",
                         contentScale = ContentScale.Fit,
-                        modifier = Modifier.size(54.dp)
+                        modifier = Modifier.size(42.dp)
                     )
                 }
                 Spacer(Modifier.width(12.dp))
@@ -245,6 +247,14 @@ private fun CommunitiesHome() {
 }
 
 @Composable
+private fun ProfileMetric(label: String, value: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(value, color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text(label, color = Color(0xFF9A9AA4), style = MaterialTheme.typography.labelMedium)
+    }
+}
+
+@Composable
 private fun ProfileHome(user: AuthUser, onLogout: () -> Unit, api: CommunityApi, token: String) {
     val scope = rememberCoroutineScope()
     var displayName by remember(user.name) { mutableStateOf(user.name) }
@@ -252,6 +262,10 @@ private fun ProfileHome(user: AuthUser, onLogout: () -> Unit, api: CommunityApi,
     var status by remember { mutableStateOf("") }
     var showEdit by remember { mutableStateOf(false) }
     var tab by remember { mutableIntStateOf(0) }
+    var founder by remember { mutableStateOf(user.founder) }
+    var verified by remember { mutableStateOf(user.verified) }
+    var followersCount by remember { mutableStateOf<Long?>(user.followersCount) }
+    var followingCount by remember { mutableStateOf<Long?>(user.followingCount) }
     var notice by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(token) {
         runCatching { api.getJson("/v1/me", token) as? org.json.JSONObject }
@@ -260,6 +274,10 @@ private fun ProfileHome(user: AuthUser, onLogout: () -> Unit, api: CommunityApi,
                     displayName = it.optString("name", user.name)
                     bio = it.optString("bio")
                     status = it.optString("status")
+                    founder = it.optBoolean("founder", founder)
+                    verified = it.optBoolean("verified", verified)
+                    if (it.has("followers_count") && !it.isNull("followers_count")) followersCount = it.optLong("followers_count")
+                    if (it.has("following_count") && !it.isNull("following_count")) followingCount = it.optLong("following_count")
                 }
             }
             .onFailure { notice = it.message }
@@ -278,12 +296,25 @@ private fun ProfileHome(user: AuthUser, onLogout: () -> Unit, api: CommunityApi,
         }
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
             Spacer(Modifier.height(12.dp))
-            Text(displayName, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = Color.White)
-            Text("${user.username} · TAKO", style = MaterialTheme.typography.bodyMedium, color = Color(0xFFB7B7C0))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(displayName, Modifier.widthIn(max = 250.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = Color.White)
+                if (founder) Text("Fundador", color = Color(0xFF161324), style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0xFFB7ADFF)).padding(horizontal = 8.dp, vertical = 4.dp))
+                if (verified) Box(Modifier.size(22.dp).clip(CircleShape).background(Color(0xFF4B9CFF)), contentAlignment = Alignment.Center) {
+                    Text("✓", color = Color.White, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Black)
+                }
+            }
+            Text("@${user.username}", style = MaterialTheme.typography.bodyMedium, color = Color(0xFFB7B7C0))
             if (user.email.isNotBlank()) Text(user.email, style = MaterialTheme.typography.bodySmall, color = Color(0xFF888894))
-            Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("🎮", "🌙", "💬", "🟣").forEach { mark ->
-                    Box(Modifier.clip(RoundedCornerShape(12.dp)).background(Color(0xFF17171C)).padding(horizontal = 12.dp, vertical = 7.dp)) { Text(mark) }
+            Card(
+                Modifier.fillMaxWidth().padding(top = 14.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF111114))
+            ) {
+                Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    ProfileMetric("Seguidores", followersCount?.toString() ?: "—")
+                    ProfileMetric("Seguindo", followingCount?.toString() ?: "—")
                 }
             }
             Button(onClick = { showEdit = true }, Modifier.fillMaxWidth().padding(top = 16.dp), shape = RoundedCornerShape(14.dp)) {
@@ -315,12 +346,6 @@ private fun ProfileHome(user: AuthUser, onLogout: () -> Unit, api: CommunityApi,
             if (status.isNotBlank()) {
                 Text("Status", Modifier.padding(top = 18.dp), color = Color(0xFFB9B9C2), style = MaterialTheme.typography.labelLarge)
                 Text(status, Modifier.padding(top = 5.dp), color = Color.White)
-            }
-            Card(Modifier.fillMaxWidth().padding(top = 22.dp), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF111114))) {
-                Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Amigos", Modifier.weight(1f), color = Color.White, fontWeight = FontWeight.SemiBold)
-                    Text("TAKO", color = Color(0xFF9C97FF), fontWeight = FontWeight.Bold)
-                }
             }
             notice?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 10.dp)) }
             TextButton(onClick = onLogout, Modifier.padding(top = 10.dp, bottom = 18.dp)) { Text("Sair da conta", color = Color(0xFFFF8D9B)) }
