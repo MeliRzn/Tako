@@ -2,6 +2,7 @@ package com.tako.app.feature.community
 
 import android.graphics.BitmapFactory
 import android.Manifest
+import android.content.pm.PackageManager
 import android.media.MediaPlayer
 import android.media.MediaRecorder
 import android.os.Build
@@ -572,7 +573,7 @@ private fun VoiceMessagePlayer(api: CommunityApi, token: String, fileId: String,
     var player by remember(messageId) { mutableStateOf<MediaPlayer?>(null) }
     var playing by remember(messageId) { mutableStateOf(false) }
     var loading by remember(messageId) { mutableStateOf(false) }
-    androidx.compose.runtime.DisposableEffect(messageId) {
+    androidx.compose.runtime.DisposableEffect(player) {
         onDispose { runCatching { player?.release() } }
     }
     TextButton(onClick = {
@@ -594,7 +595,6 @@ private fun VoiceMessagePlayer(api: CommunityApi, token: String, fileId: String,
                     next.setOnCompletionListener {
                         playing = false
                         player = null
-                        it.release()
                         audioFile.delete()
                     }
                     next.prepare()
