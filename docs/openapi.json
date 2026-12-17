@@ -109,6 +109,9 @@
       "Community": {
         "type": "object",
         "properties": {
+          "icon": {
+            "type": "string"
+          },
           "id": {
             "type": "string"
           },
@@ -148,6 +151,14 @@
       "Channel": {
         "type": "object",
         "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "text",
+              "forum",
+              "voice"
+            ]
+          },
           "id": {
             "type": "string"
           },
@@ -2288,6 +2299,154 @@
         }
       }
     },
+    "/v1/communities/{group}/icon": {
+      "put": {
+        "tags": [
+          "Comunidades e moderação"
+        ],
+        "summary": "Dono/admin: PNG ou JPEG bruto até 4 MiB",
+        "operationId": "putV1CommunitiesGroupIcon",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "group",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Dono/admin: PNG ou JPEG bruto até 4 MiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "icon": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro da API. Consulte a tabela de códigos do guia.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Comunidades e moderação"
+        ],
+        "summary": "Dono/admin: remover foto",
+        "operationId": "deleteV1CommunitiesGroupIcon",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "group",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Dono/admin: remover foto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "icon": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro da API. Consulte a tabela de códigos do guia.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Comunidades e moderação"
+        ],
+        "summary": "Foto para membros",
+        "operationId": "getV1CommunitiesGroupIcon",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "group",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "v",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Foto para membros",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro da API. Consulte a tabela de códigos do guia.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/communities": {
       "get": {
         "tags": [
@@ -3041,6 +3200,9 @@
                   },
                   "minimum": {
                     "type": "string"
+                  },
+                  "type": {
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -3390,6 +3552,57 @@
               "application/json": {
                 "schema": {
                   "type": "boolean"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro da API. Consulte a tabela de códigos do guia.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/channels/{id}/topics": {
+      "get": {
+        "tags": [
+          "Chat e mídia"
+        ],
+        "summary": "Até 50 tópicos do fórum em ordem crescente",
+        "operationId": "getV1ChannelsIdTopics",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Até 50 tópicos do fórum em ordem crescente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Message"
+                  }
                 }
               }
             }

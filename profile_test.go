@@ -47,6 +47,15 @@ func TestMobileProfile(t *testing.T) {
 	if err := png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 20, 20))); err != nil {
 		t.Fatal(err)
 	}
+	var g group
+	call(a.Token, "POST", "/v1/communities", `{"name":"Teste"}`, 201, &g)
+	path := "/v1/communities/" + g.ID + "/icon"
+	call(b.Token, "PUT", path, buf.String(), 403, nil)
+	call(a.Token, "PUT", path, buf.String(), 200, &g)
+	call(b.Token, "GET", g.Icon, "", 404, nil)
+	call(a.Token, "GET", g.Icon, "", 200, nil)
+	call(a.Token, "DELETE", path, "", 200, nil)
+	call(a.Token, "GET", g.Icon, "", 404, nil)
 	for _, kind := range []string{"avatar", "banner"} {
 		path := "/v1/me/" + kind
 		call(a.Token, "PUT", path, "no", 415, nil)

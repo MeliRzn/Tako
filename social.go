@@ -13,6 +13,7 @@ import (
 var ranks = map[string]int{"owner": 4, "admin": 3, "moderator": 2, "member": 1}
 
 type room struct {
+	Type     string   `json:"type,omitempty"`
 	Category string   `json:"category,omitempty"`
 	Minimum  string   `json:"minimum,omitempty"`
 	ID       string   `json:"id"`
@@ -35,6 +36,7 @@ func (g *group) base(role string) string {
 }
 
 type group struct {
+	Icon   string                `json:"icon,omitempty"`
 	Custom map[string]customRole `json:"custom,omitempty"`
 	ID     string                `json:"id"`
 	Name   string                `json:"name"`
@@ -81,6 +83,7 @@ func (s *server) allowed(id, user string) bool {
 }
 
 type input struct {
+	Type                                                                                                                  string
 	Duration                                                                                                              int `json:"duration_ms"`
 	Kind                                                                                                                  string
 	Base, Color, Token                                                                                                    string
@@ -319,7 +322,13 @@ func (s *server) apply(r *http.Request, u guest, in input) (int, any) {
 		if len(in.Category) > 64 || in.Minimum != "" && (in.Community == "" || ranks[g.base(in.Minimum)] == 0 || ranks[g.base(in.Minimum)] > ranks[g.base(g.Roles[id])]) {
 			return 400, "Categoria ou permissão inválida"
 		}
-		c := &room{Category: in.Category, Minimum: in.Minimum, ID: rand.Text(), Name: name, Mood: mood, Group: in.Community}
+		if in.Type == "" {
+			in.Type = "text"
+		}
+		if in.Type != "text" && (in.Community == "" || (in.Type != "voice" && in.Type != "forum")) {
+			return 400, "Tipo de canal inválido"
+		}
+		c := &room{Type: in.Type, Category: in.Category, Minimum: in.Minimum, ID: rand.Text(), Name: name, Mood: mood, Group: in.Community}
 		s.Rooms[c.ID] = c
 		return 201, c
 	}

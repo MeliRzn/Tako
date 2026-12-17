@@ -397,6 +397,15 @@ Na primeira abertura de um banco antigo, a API converte `tako_state.body` em reg
 
 <a id="rotas"></a>
 
+## Foto de servidor e tipos de canal no Android
+
+Use Bearer em todas as requisições. Após criar a comunidade, o app continua criando `#geral` uma única vez. Para enviar a foto, dono ou admin usa `PUT /v1/communities/{group}/icon` com bytes JPEG/PNG (até 4 MiB, 4096 px por lado e 8 MP, sem multipart). A resposta 200 contém `icon`, caminho relativo com `?v=`. Listagem e detalhe da comunidade também trazem esse campo quando há foto. Membros baixam via GET com o caminho completo, incluindo a versão. DELETE na mesma rota sem query retorna `{"icon":""}`; use iniciais quando ausente. A versão anterior deixa de funcionar.
+
+`POST /v1/channels` aceita, por exemplo, `{"community":"ID","name":"Dúvidas","mood":"ajuda","category":"Suporte","minimum":"moderator","type":"forum"}`. Omita `minimum` para todos os membros. O tipo é fixo; `text` é o padrão, inclusive nos canais antigos. `forum` e `voice` exigem comunidade. DMs continuam identificadas por `participants`.
+
+- **Fórum:** publique com `POST /v1/channels/{id}/messages` e `{"text":"Como entrar?"}` sem `reply_to`. Liste raízes não removidas com `GET /v1/channels/{id}/topics?after=0` (50 por página, avance pelo último `id`). Responda na mesma rota de publicação com `reply_to` numérico. Abra `GET /v1/channels/{id}/messages/{number}/thread` para ler a discussão. Não há título separado.
+- **Voz:** chame `POST /v1/channels/{id}/meeting` sem corpo e conecte o SDK LiveKit com `url` e `token`, habilitando o microfone após permissão. Não use o fluxo de ligação DM. A sala mantém chat de apoio; o token não restringe a publicação a áudio. Sem LiveKit configurado a API retorna 503. Sair exige desconectar o SDK.
+
 <!-- ROUTES -->
 ## Referência HTTP completa
 
@@ -457,6 +466,9 @@ Método e rota | Autorização | Corpo ou consulta | Sucesso | Função
 
 Método e rota | Autorização | Corpo ou consulta | Sucesso | Função
 ---|---|---|---|---
+`PUT /v1/communities/{group}/icon` | Bearer | binary | 200 {icon} | Dono/admin: PNG ou JPEG bruto até 4 MiB
+`DELETE /v1/communities/{group}/icon` | Bearer | — | 200 {icon} | Dono/admin: remover foto
+`GET /v1/communities/{group}/icon` | Bearer | query: v | 200 binário | Foto para membros
 `GET /v1/communities` | Bearer | — | 200 Community[] | Minhas comunidades
 `POST /v1/communities` | Bearer | name | 201 Community | Criar comunidade
 `POST /v1/communities/{group}/invites` | Bearer | — | 201 {code} | Convite de uso único por admin ou dono
@@ -476,7 +488,7 @@ Método e rota | Autorização | Corpo ou consulta | Sucesso | Função
 Método e rota | Autorização | Corpo ou consulta | Sucesso | Função
 ---|---|---|---|---
 `GET /v1/channels` | Bearer | — | 200 Channel[] | Canais acessíveis e DMs
-`POST /v1/channels` | Bearer | name mood community? category? minimum? | 201 Channel | Criar canal público ou de comunidade
+`POST /v1/channels` | Bearer | name mood community? category? minimum? type? | 201 Channel | Criar canal público ou de comunidade
 `GET /v1/pulse` | Bearer | — | 200 mapa de integer | Mensagens nos últimos 15 minutos por canal
 `GET /v1/inbox` | Bearer | — | 200 mapa de integer | Não lidas por canal
 `GET /v1/notifications` | Bearer | — | 200 Notice[] | Últimos 100 avisos
@@ -489,6 +501,7 @@ Método e rota | Autorização | Corpo ou consulta | Sucesso | Função
 
 Método e rota | Autorização | Corpo ou consulta | Sucesso | Função
 ---|---|---|---|---
+`GET /v1/channels/{id}/topics` | Bearer | query: after | 200 Message[] | Até 50 tópicos do fórum em ordem crescente
 `GET /v1/channels/{id}/messages` | Bearer | query: after wait | 200 Message[] | Até 100 em ordem crescente. wait=1 espera até 20 s
 `POST /v1/channels/{id}/messages` | Bearer | text? reply_to? attachment? sticker? options? kind? duration_ms? | 201 Message | Texto, figurinha ou anexo. Para enquetes inclua texto e opções
 `GET /v1/channels/{id}/search` | Bearer | query: q pinned starred | 200 Message[] | Até 100 recentes. Use 1 nos filtros ativos

@@ -12,7 +12,7 @@ import (
 var directoryRoutes = []string{
 	"GET /v1/users/search", "GET /v1/friends/{user}", "GET /v1/dms", "DELETE /v1/notifications", "GET /v1/me/mutes",
 	"GET /v1/communities/{group}", "PATCH /v1/communities/{group}", "GET /v1/communities/{group}/members", "GET /v1/communities/{group}/channels", "GET /v1/communities/{group}/invites", "DELETE /v1/communities/{group}/invites/{code}", "GET /v1/communities/{group}/bans",
-	"GET /v1/channels/{id}", "PATCH /v1/channels/{id}", "GET /v1/channels/{id}/messages/{number}", "GET /v1/channels/{id}/online", "GET /v1/channels/{id}/read",
+	"GET /v1/channels/{id}/topics", "GET /v1/channels/{id}", "PATCH /v1/channels/{id}", "GET /v1/channels/{id}/messages/{number}", "GET /v1/channels/{id}/online", "GET /v1/channels/{id}/read",
 }
 
 // Runs under the same lock and persistence transaction as social writes.
@@ -132,13 +132,35 @@ func (s *server) directory(r *http.Request, id string, in input) (int, any) {
 			}
 			return 200, list
 		}
-	case "GET /v1/channels/{id}", "PATCH /v1/channels/{id}", "GET /v1/channels/{id}/messages/{number}", "GET /v1/channels/{id}/online", "GET /v1/channels/{id}/read":
+	case "GET /v1/channels/{id}/topics", "GET /v1/channels/{id}", "PATCH /v1/channels/{id}", "GET /v1/channels/{id}/messages/{number}", "GET /v1/channels/{id}/online", "GET /v1/channels/{id}/read":
 		cid := r.PathValue("id")
 		if !s.allowed(cid, id) {
 			return 404, "Canal inexistente"
 		}
 		c := s.Rooms[cid]
 		switch r.Pattern {
+		case "GET /v1/channels/{id}/topics":
+			if c.Type != "forum" {
+				return 400, "Não é um fórum"
+			}
+			after := 0
+			if r.URL.Query().Has("after") {
+				n, err := strconv.Atoi(r.URL.Query().Get("after"))
+				if err != nil || n < 0 || n > len(s.History[cid]) {
+					return 400, "Cursor inválido"
+				}
+				after = n
+			}
+			topics := []message{}
+			for _, m := range s.History[cid][after:] {
+				if m.Reply == 0 && !m.Deleted {
+					topics = append(topics, m)
+					if len(topics) == 50 {
+						break
+					}
+				}
+			}
+			return 200, topics
 		case "GET /v1/channels/{id}":
 			return 200, c
 		case "PATCH /v1/channels/{id}":

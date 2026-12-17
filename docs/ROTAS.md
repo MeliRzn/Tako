@@ -57,6 +57,9 @@ Método e rota | Autorização | Corpo ou consulta | Sucesso | Função
 
 Método e rota | Autorização | Corpo ou consulta | Sucesso | Função
 ---|---|---|---|---
+`PUT /v1/communities/{group}/icon` | Bearer | binary | 200 {icon} | Dono/admin: PNG ou JPEG bruto até 4 MiB
+`DELETE /v1/communities/{group}/icon` | Bearer | — | 200 {icon} | Dono/admin: remover foto
+`GET /v1/communities/{group}/icon` | Bearer | query: v | 200 binário | Foto para membros
 `GET /v1/communities` | Bearer | — | 200 Community[] | Minhas comunidades
 `POST /v1/communities` | Bearer | name | 201 Community | Criar comunidade
 `POST /v1/communities/{group}/invites` | Bearer | — | 201 {code} | Convite de uso único por admin ou dono
@@ -76,7 +79,7 @@ Método e rota | Autorização | Corpo ou consulta | Sucesso | Função
 Método e rota | Autorização | Corpo ou consulta | Sucesso | Função
 ---|---|---|---|---
 `GET /v1/channels` | Bearer | — | 200 Channel[] | Canais acessíveis e DMs
-`POST /v1/channels` | Bearer | name mood community? category? minimum? | 201 Channel | Criar canal público ou de comunidade
+`POST /v1/channels` | Bearer | name mood community? category? minimum? type? | 201 Channel | Criar canal público ou de comunidade
 `GET /v1/pulse` | Bearer | — | 200 mapa de integer | Mensagens nos últimos 15 minutos por canal
 `GET /v1/inbox` | Bearer | — | 200 mapa de integer | Não lidas por canal
 `GET /v1/notifications` | Bearer | — | 200 Notice[] | Últimos 100 avisos
@@ -89,6 +92,7 @@ Método e rota | Autorização | Corpo ou consulta | Sucesso | Função
 
 Método e rota | Autorização | Corpo ou consulta | Sucesso | Função
 ---|---|---|---|---
+`GET /v1/channels/{id}/topics` | Bearer | query: after | 200 Message[] | Até 50 tópicos do fórum em ordem crescente
 `GET /v1/channels/{id}/messages` | Bearer | query: after wait | 200 Message[] | Até 100 em ordem crescente. wait=1 espera até 20 s
 `POST /v1/channels/{id}/messages` | Bearer | text? reply_to? attachment? sticker? options? kind? duration_ms? | 201 Message | Texto, figurinha ou anexo. Para enquetes inclua texto e opções
 `GET /v1/channels/{id}/search` | Bearer | query: q pinned starred | 200 Message[] | Até 100 recentes. Use 1 nos filtros ativos

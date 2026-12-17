@@ -18,6 +18,10 @@ import (
 
 func (s *server) profileRoutes(m *router) {
 	m.HandleFunc("PATCH /v1/me", s.editProfile)
+	m.HandleFunc("GET /v1/communities/{group}/icon", func(w http.ResponseWriter, r *http.Request) { s.getPicture(w, r, "icon") })
+	for _, method := range []string{"PUT", "DELETE"} {
+		m.HandleFunc(method+" /v1/communities/{group}/icon", func(w http.ResponseWriter, r *http.Request) { s.changePicture(w, r, "icon") })
+	}
 	for _, kind := range []string{"avatar", "banner"} {
 		m.HandleFunc("GET /v1/users/{user}/"+kind, func(w http.ResponseWriter, r *http.Request) { s.getPicture(w, r, kind) })
 		for _, method := range []string{"PUT", "DELETE"} {
@@ -123,29 +127,38 @@ func (s *server) patchProfile(old guest, fields map[string]*string) (int, any) {
 }
 
 func picture(u *guest, kind string) *string {
-	if kind == "avatar" {
+	if kind == "avatar" || kind == "icon" {
 		return &u.Avatar
 	}
 	return &u.Banner
 }
 func picturePrefix(user, kind string) string { return "/v1/users/" + user + "/" + kind + "?v=" }
-func (s *server) storedPicture(u guest, kind string) (string, attachment, bool) {
-	id, ok := strings.CutPrefix(*picture(&u, kind), picturePrefix(u.ID, kind))
+func iconPrefix(gid string) string           { return "/v1/communities/" + gid + "/icon?v=" }
+func (s *server) storedPicture(url, prefix, owner string) (string, attachment, bool) {
+	id, ok := strings.CutPrefix(url, prefix)
 	a, exists := s.Uploads[id]
-	return id, a, ok && exists && a.Owner == u.ID && a.Channel == ""
+	return id, a, ok && exists && a.Owner == owner && a.Channel == ""
 }
 func (s *server) getPicture(w http.ResponseWriter, r *http.Request, kind string) {
 	s.Lock()
 	viewer := s.user(bearer(r))
 	target := s.Profiles[r.PathValue("user")]
-	id, a, ok := s.storedPicture(target, kind)
-	blocked := s.blocked(viewer.ID, target.ID)
+	var id string
+	var a attachment
+	var ok bool
+	if kind == "icon" {
+		if g := s.Groups[r.PathValue("group")]; g != nil && g.Roles[viewer.ID] != "" {
+			id, a, ok = s.storedPicture(g.Icon, iconPrefix(g.ID), g.ID)
+		}
+	} else if !s.blocked(viewer.ID, target.ID) {
+		id, a, ok = s.storedPicture(*picture(&target, kind), picturePrefix(target.ID, kind), target.ID)
+	}
 	s.Unlock()
 	if viewer.ID == "" {
 		fail(w, 401, "Sessão inválida")
 		return
 	}
-	if !ok || blocked || r.URL.Query().Has("v") && r.URL.Query().Get("v") != id {
+	if !ok || r.URL.Query().Has("v") && r.URL.Query().Get("v") != id {
 		fail(w, 404, "Imagem indisponível")
 		return
 	}
@@ -170,7 +183,7 @@ func preparePicture(w http.ResponseWriter, r *http.Request, kind string) (string
 		return "", attachment{}, false
 	}
 	limit := int64(8 << 20)
-	if kind == "avatar" {
+	if kind == "avatar" || kind == "icon" {
 		limit = 4 << 20
 	}
 	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
@@ -216,6 +229,16 @@ func (s *server) changePicture(w http.ResponseWriter, r *http.Request, kind stri
 	token := bearer(r)
 	s.Lock()
 	user := s.user(token)
+	gid := r.PathValue("group")
+	canEdit := func() bool {
+		g := s.Groups[gid]
+		return kind != "icon" || g != nil && manager(g.base(g.Roles[user.ID]))
+	}
+	if user.ID != "" && !canEdit() {
+		s.Unlock()
+		fail(w, 403, "Sem permissão")
+		return
+	}
 	ok := user.ID != "" && s.limit("picture:"+user.ID, 10) && s.limit("upload:all", 60)
 	s.Unlock()
 	if user.ID == "" {
@@ -233,7 +256,6 @@ func (s *server) changePicture(w http.ResponseWriter, r *http.Request, kind stri
 		if !ok {
 			return
 		}
-		a.Owner = user.ID
 	}
 	saved := false
 	defer func() {
@@ -248,19 +270,41 @@ func (s *server) changePicture(w http.ResponseWriter, r *http.Request, kind stri
 		fail(w, 401, "Sessão inválida")
 		return
 	}
-	prev, asset, exists := s.storedPicture(old, kind)
+	if !canEdit() {
+		s.Unlock()
+		fail(w, 403, "Sem permissão")
+		return
+	}
 	u := old
-	*picture(&u, kind) = ""
+	var dest *string
+	var prefix string
+	if kind == "icon" {
+		dest = &s.Groups[gid].Icon
+		prefix = iconPrefix(gid)
+		a.Owner = gid
+	} else {
+		dest = picture(&u, kind)
+		prefix = picturePrefix(u.ID, kind)
+		a.Owner = u.ID
+	}
+	original := *dest
+	prev, asset, exists := s.storedPicture(original, prefix, a.Owner)
+	*dest = ""
 	if id != "" {
 		s.Uploads[id] = a
-		*picture(&u, kind) = picturePrefix(u.ID, kind) + id
+		*dest = prefix + id
 	}
 	if exists {
 		delete(s.Uploads, prev)
 	}
-	s.Profiles[u.ID] = u
+	if kind != "icon" {
+		s.Profiles[u.ID] = u
+	}
 	if !s.persist() {
-		s.Profiles[u.ID] = old
+		*dest = original
+		if kind != "icon" {
+			s.Profiles[u.ID] = old
+		}
 		delete(s.Uploads, id)
 		if exists {
 			s.Uploads[prev] = asset
@@ -270,8 +314,12 @@ func (s *server) changePicture(w http.ResponseWriter, r *http.Request, kind stri
 		return
 	}
 	saved = true
+	var result any = u
+	if kind == "icon" {
+		result = object{"icon": *dest}
+	}
 	s.Unlock()
-	reply(w, 200, u)
+	reply(w, 200, result)
 	if exists {
 		cleanupMedia(asset.Cloud, filepath.Join("uploads", prev), prev)
 	}

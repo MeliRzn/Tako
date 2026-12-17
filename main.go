@@ -119,6 +119,11 @@ func routes(data *state, save func([]byte) error) http.Handler {
 	return routesWithMail(data, save, configuredMail())
 }
 func routesWithMail(data *state, save func([]byte) error, send mailer) http.Handler {
+	for _, c := range data.Rooms {
+		if c != nil && c.Type == "" && len(c.Pair) == 0 {
+			c.Type = "text"
+		}
+	}
 	if data.Notices == nil {
 		data.Notices = map[string]notice{}
 	}

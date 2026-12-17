@@ -8,7 +8,7 @@ def arr(t):return {'type':'array','items':t}
 def mapping(t):return {'type':'object','additionalProperties':t}
 def ref(k):return {'$ref':'#/components/schemas/'+k}
 U=ref('User');M=ref('Message');C=ref('Channel');G=ref('Community');A=ref('Session');R=arr(ref('Record'));OK=obj(ok=B);AC=obj(accepted=B)
-schemas=dict(User=obj(id=S,name=S,followers_count=I,following_count=I,founder=B,verified=B,founder_icon=S,verified_icon=S,handle=S,created_at=D,website=S,accent=S,pronouns=S,bio=S,avatar=S,banner=S,status=S),Session=obj(user=U,token=S,refresh_token=S,device_id=S,expires_at=D),Community=obj(id=S,name=S,roles=mapping(S)),Channel=obj(id=S,name=S,mood=S,category=S,minimum=S,community=S,participants=arr(S)),Message=obj(id=I,voice=obj(duration_ms=I,type=S,size=I),text=S,author=U,sent_at=D,edited_at=D,deleted=B,pinned=B,reply_to=I,attachment=S,sticker=S,reactions=mapping(arr(S)),poll=obj(options=arr(S),votes=mapping(I),closed=B)),Record=obj(actor=S,community=S,target=S,action=S,at=D),Notice=obj(id=S,recipient=S,kind=S,**{'from':S},channel=S,message=I,at=D),Error=obj(error=S))
+schemas=dict(User=obj(id=S,name=S,followers_count=I,following_count=I,founder=B,verified=B,founder_icon=S,verified_icon=S,handle=S,created_at=D,website=S,accent=S,pronouns=S,bio=S,avatar=S,banner=S,status=S),Session=obj(user=U,token=S,refresh_token=S,device_id=S,expires_at=D),Community=obj(icon=S,id=S,name=S,roles=mapping(S)),Channel=obj(type=dict(type="string",enum=["text","forum","voice"]),id=S,name=S,mood=S,category=S,minimum=S,community=S,participants=arr(S)),Message=obj(id=I,voice=obj(duration_ms=I,type=S,size=I),text=S,author=U,sent_at=D,edited_at=D,deleted=B,pinned=B,reply_to=I,attachment=S,sticker=S,reactions=mapping(arr(S)),poll=obj(options=arr(S),votes=mapping(I),closed=B)),Record=obj(actor=S,community=S,target=S,action=S,at=D),Notice=obj(id=S,recipient=S,kind=S,**{'from':S},channel=S,message=I,at=D),Error=obj(error=S))
 for k,fields in dict(User='id name',Session='token refresh_token expires_at user device_id',Message='id text author sent_at',Channel='id name mood',Community='id name roles',Error='error').items():schemas[k]['required']=fields.split()
 schemas['Community']['properties']['custom']=mapping(obj(name=S,base=S,color=S))
 paths={};doc={'openapi':'3.0.3','info':{'title':'Tako API','version':'1.0.0','description':'API HTTP v1. Consulte INTEGRACAO.md para WebSocket, autenticação e sincronização.'},'servers':[{'url':'/'}],'security':[{'bearer':[]}],'components':{'schemas':schemas,'securitySchemes':{'bearer':{'type':'http','scheme':'bearer'}}},'paths':paths}
@@ -80,14 +80,18 @@ add('GET','friends','Amigos e pedidos',obj(friends=arr(U),incoming=arr(U),outgoi
 add('GET','blocks','IDs bloqueados',arr(S));add('PUT','blocks/{user}','Bloquear');add('DELETE','blocks/{user}','Desbloquear')
 add('POST','dm/{user}','Abrir ou criar DM com amigo',C,status=201,extra={200:C});add('POST','groups','Criar conversa com 2 a 9 amigos além do autor',C,'name participants',201)
 section('Comunidades e moderação');g='communities/{group}/'
+add('PUT',g+'icon','Dono/admin: PNG ou JPEG bruto até 4 MiB',obj(icon=S),'binary')
+add('DELETE',g+'icon','Dono/admin: remover foto',obj(icon=S))
+add('GET',g+'icon','Foto para membros',F,query='v')
 add('GET','communities','Minhas comunidades',arr(G));add('POST','communities','Criar comunidade',G,'name',201);add('POST',g+'invites','Convite de uso único por admin ou dono',obj(code=S),status=201);add('POST','join/{code}','Entrar por convite',G);add('PUT',g+'roles/{user}','Dono atribui admin, moderator, member ou ID de cargo personalizado',G,'role')
 for path in ('reports','audit'):add('GET',g+path,'Consultar denúncias' if path=='reports' else 'Consultar auditoria',R)
 add('POST',g+'reports/{user}','Denunciar membro',B,'reason',201)
 for m,p,t in [('POST','kick/{user}','Expulsar'),('PUT','bans/{user}','Banir'),('DELETE','bans/{user}','Desbanir'),('POST','transfer/{user}','Transferir propriedade'),('DELETE','membership','Sair da comunidade')]:add(m,g+p,t)
 section('Canais e atividades');c='channels/{id}/';m=c+'messages/{number}'
-add('GET','channels','Canais acessíveis e DMs',arr(C));add('POST','channels','Criar canal público ou de comunidade',C,'name mood community? category? minimum?',201)
+add('GET','channels','Canais acessíveis e DMs',arr(C));add('POST','channels','Criar canal público ou de comunidade',C,'name mood community? category? minimum? type?',201)
 add('GET','pulse','Mensagens nos últimos 15 minutos por canal',mapping(I));add('GET','inbox','Não lidas por canal',mapping(I));add('GET','notifications','Últimos 100 avisos',arr(ref('Notice')));add('DELETE','notifications/{notice}','Dispensar aviso');add('POST',c+'read','Avançar cursor de leitura',I,'through');add('PUT',c+'mute','Silenciar avisos');add('DELETE',c+'mute','Reativar avisos')
 section('Chat e mídia')
+add('GET',c+'topics','Até 50 tópicos do fórum em ordem crescente',arr(M),query='after')
 add('GET',c+'messages','Até 100 em ordem crescente. wait=1 espera até 20 s',arr(M),query='after wait');add('POST',c+'messages','Texto, figurinha ou anexo. Para enquetes inclua texto e opções',M,'text? reply_to? attachment? sticker? options? kind? duration_ms?',201)
 add('GET',c+'search','Até 100 recentes. Use 1 nos filtros ativos',arr(M),query='q pinned starred');add('PATCH',m,'Editar texto próprio',M,'text');add('DELETE',m,'Remover conteúdo mantendo o ID',M);add('POST',m+'/reactions','Alternar reação',M,'emoji')
 for p,t,res in [('pin','fixação',M),('star','favorito privado',B)]:

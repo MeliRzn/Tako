@@ -33,6 +33,30 @@ func TestDirectory(t *testing.T) {
 		t.Fatal("search")
 	}
 	g := "communities/" + field(call(a, "POST", "communities", `{"name":"Space"}`, 201), "id")
+	for _, typ := range []string{"forum", "voice", "bad"} {
+		want := 201
+		if typ == "bad" {
+			want = 400
+		}
+		raw := call(a, "POST", "channels", `{"name":"Canal","mood":"ok","type":"`+typ+`","community":"`+strings.TrimPrefix(g, "communities/")+`"}`, want)
+		if want == 400 {
+			continue
+		}
+		if field(raw, "type") != typ {
+			t.Fatal(raw)
+		}
+		path := "channels/" + field(raw, "id")
+		if typ == "voice" {
+			call(b, "POST", path+"/meeting", "", 404)
+			continue
+		}
+		call(a, "POST", path+"/messages", `{"text":"raiz"}`, 201)
+		call(a, "POST", path+"/messages", `{"text":"filho","reply_to":1}`, 201)
+		call(b, "GET", path+"/topics", "", 404)
+		if topics := call(a, "GET", path+"/topics", "", 200); !strings.Contains(topics, "raiz") || strings.Contains(topics, "filho") {
+			t.Fatal(topics)
+		}
+	}
 	code := field(call(a, "POST", g+"/invites", "", 201), "code")
 	call(b, "GET", g+"/members", "", 404)
 	call(b, "DELETE", g+"/invites/"+code, "", 404)
