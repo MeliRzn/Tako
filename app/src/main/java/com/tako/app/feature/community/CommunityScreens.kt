@@ -2,9 +2,14 @@ package com.tako.app.feature.community
 
 import android.graphics.BitmapFactory
 import android.Manifest
+import android.media.MediaPlayer
+import android.media.MediaRecorder
+import android.os.Build
+import java.io.File
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -29,6 +34,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Tag
@@ -253,7 +260,53 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
     var pendingCall by remember { mutableStateOf<JSONObject?>(null) }
     var pendingCallAccept by remember { mutableStateOf(false) }
     var callError by remember { mutableStateOf<String?>(null) }
+    var isRecording by remember { mutableStateOf(false) }
+    var recorder by remember { mutableStateOf<MediaRecorder?>(null) }
+    var recordingFile by remember { mutableStateOf<File?>(null) }
+    var recordingStartedAt by remember { mutableStateOf(0L) }
     val callSession = remember(context) { LiveKitCallSession(context) }
+    fun beginVoiceRecording() {
+        runCatching {
+            val output = File(context.cacheDir, "tako-voice-${System.currentTimeMillis()}.m4a")
+            val next = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) MediaRecorder(context) else MediaRecorder()
+            next.setAudioSource(MediaRecorder.AudioSource.MIC)
+            next.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            next.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            next.setAudioSamplingRate(44_100)
+            next.setAudioEncodingBitRate(96_000)
+            next.setOutputFile(output.absolutePath)
+            next.prepare()
+            next.start()
+            recorder = next
+            recordingFile = output
+            recordingStartedAt = System.currentTimeMillis()
+            isRecording = true
+        }.onFailure { error = it.message ?: "Não foi possível iniciar a gravação." }
+    }
+    fun finishVoiceRecording(channel: ChannelItem) {
+        val currentRecorder = recorder ?: return
+        val output = recordingFile ?: return
+        val duration = (System.currentTimeMillis() - recordingStartedAt).toInt().coerceAtLeast(0)
+        runCatching { currentRecorder.stop() }
+        currentRecorder.release()
+        recorder = null
+        recordingFile = null
+        isRecording = false
+        scope.launch {
+            runCatching {
+                val bytes = output.readBytes()
+                val metadata = api.uploadFile(token, channel.id, bytes)
+                val fileId = metadata.optString("id")
+                require(fileId.isNotBlank()) { "A API não retornou o identificador do áudio." }
+                api.sendVoiceAttachment(token, channel.id, fileId, duration)
+            }.onSuccess { refreshMessages(channel); error = null }
+                .onFailure { error = it.message ?: "Não foi possível enviar o áudio." }
+            output.delete()
+        }
+    }
+    val audioPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) beginVoiceRecording() else error = "Permissão de microfone negada."
+    }
     val callPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
         val call = pendingCall
         if (call != null) {
@@ -415,11 +468,15 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
                         MessageAvatar(api, token, message.authorId, message.author)
                         Column(Modifier.padding(start = 10.dp, top = 2.dp)) {
                             Text(message.author, color = Color.White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                message.text.ifBlank { if (message.attachment.isNotBlank()) "📎 Anexo enviado" else "[conteúdo]" },
-                                color = Color(0xFFE1E1E7),
-                                style = MaterialTheme.typography.bodyLarge
-                            )
+                            if (message.voiceDurationMs > 0 && message.attachment.isNotBlank()) {
+                                VoiceMessagePlayer(api, token, message.attachment, message.id, message.voiceDurationMs)
+                            } else {
+                                Text(
+                                    message.text.ifBlank { if (message.attachment.isNotBlank()) "📎 Anexo enviado" else "[conteúdo]" },
+                                    color = Color(0xFFE1E1E7),
+                                    style = MaterialTheme.typography.bodyLarge
+                                )
+                            }
                         }
                     }
                 }
@@ -429,6 +486,17 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
                     Modifier.size(42.dp).clip(CircleShape).background(Raised).clickable { attachmentPicker.launch(arrayOf("*/*")) },
                     contentAlignment = Alignment.Center
                 ) { Icon(Icons.Filled.Add, "Anexar arquivo", tint = Color(0xFFB3B3BD)) }
+                Box(
+                    Modifier.size(42.dp).clip(CircleShape).background(if (isRecording) Color(0xFFB8324A) else Raised)
+                        .clickable {
+                            if (isRecording) finishVoiceRecording(channel)
+                            else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) beginVoiceRecording()
+                            else audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(if (isRecording) Icons.Filled.Stop else Icons.Filled.Mic, if (isRecording) "Parar gravação" else "Gravar áudio", tint = Color.White)
+                }
                 OutlinedTextField(value = draft, onValueChange = { draft = it.take(4000) }, placeholder = { Text("Conversar em #${channel.name}") }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(24.dp), singleLine = false)
                 TextButton(onClick = {
                     val text = draft.trim()
@@ -495,6 +563,54 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
         )
     }
     callError?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) }
+}
+
+@Composable
+private fun VoiceMessagePlayer(api: CommunityApi, token: String, fileId: String, messageId: Int, durationMs: Int) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var player by remember(messageId) { mutableStateOf<MediaPlayer?>(null) }
+    var playing by remember(messageId) { mutableStateOf(false) }
+    var loading by remember(messageId) { mutableStateOf(false) }
+    androidx.compose.runtime.DisposableEffect(messageId) {
+        onDispose { runCatching { player?.release() } }
+    }
+    TextButton(onClick = {
+        if (playing) {
+            player?.pause()
+            playing = false
+        } else if (player != null) {
+            player?.start()
+            playing = true
+        } else if (!loading) {
+            scope.launch {
+                loading = true
+                runCatching {
+                    val bytes = api.downloadFile(token, fileId)
+                    val audioFile = File(context.cacheDir, "tako-play-${messageId}.m4a")
+                    audioFile.writeBytes(bytes)
+                    val next = MediaPlayer()
+                    next.setDataSource(audioFile.absolutePath)
+                    next.setOnCompletionListener {
+                        playing = false
+                        player = null
+                        it.release()
+                        audioFile.delete()
+                    }
+                    next.prepare()
+                    next.start()
+                    player = next
+                    playing = true
+                }
+                loading = false
+            }
+        }
+    }) {
+        Text(
+            when { loading -> "Carregando áudio…"; playing -> "Ⅱ  Pausar áudio"; else -> "▶  Ouvir áudio · ${(durationMs / 1000).coerceAtLeast(1)}s" },
+            color = Accent
+        )
+    }
 }
 
 @Composable
