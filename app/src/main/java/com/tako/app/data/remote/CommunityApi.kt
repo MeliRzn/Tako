@@ -57,7 +57,8 @@ class CommunityApi(private val auth: AuthApi) : AutoCloseable {
         ChannelItem(
             item.optString("id"), item.optString("name"), item.optString("mood"),
             item.optString("community"), item.optString("category"),
-            item.optJSONArray("participants")?.let { peers -> (0 until peers.length()).map { index -> peers.optString(index) } } ?: emptyList()
+            item.optJSONArray("participants")?.let { peers -> (0 until peers.length()).map { index -> peers.optString(index) } } ?: emptyList(),
+            item.optString("type", "text")
         )
     }
 
@@ -83,8 +84,9 @@ class CommunityApi(private val auth: AuthApi) : AutoCloseable {
         mood: String,
         communityId: String? = null,
         category: String? = null,
-        minimumRole: String? = null
-    ) = postJson("/v1/channels", token, JSONObject().put("name", name).put("mood", mood).apply {
+        minimumRole: String? = null,
+        type: String = "text"
+    ) = postJson("/v1/channels", token, JSONObject().put("name", name).put("mood", mood).put("type", type).apply {
         if (!communityId.isNullOrBlank()) put("community", communityId)
         if (!category.isNullOrBlank()) put("category", category)
         if (!minimumRole.isNullOrBlank()) put("minimum", minimumRole)
@@ -212,6 +214,35 @@ class CommunityApi(private val auth: AuthApi) : AutoCloseable {
     suspend fun createMeeting(token: String, channelId: String) =
         postJson("/v1/channels/${channelId.pathPart()}/meeting", token)
 
+    suspend fun forumTopics(token: String, channelId: String, after: Int? = null): JSONArray {
+        val suffix = after?.let { "?after=$it" }.orEmpty()
+        return getJson("/v1/channels/${channelId.pathPart()}/topics$suffix", token) as? JSONArray ?: JSONArray()
+    }
+
+    suspend fun forumThread(token: String, channelId: String, messageNumber: Int, after: Int = 0): Any =
+        thread(token, channelId, messageNumber, after)
+
+    suspend fun createCommunityIcon(token: String, communityId: String, mimeType: String, bytes: ByteArray): JSONObject {
+        require(bytes.size in 1..(4 * 1024 * 1024)) { "A imagem deve ter até 4 MiB." }
+        require(mimeType == "image/jpeg" || mimeType == "image/png") { "Escolha uma imagem PNG ou JPEG." }
+        val response = auth.client.put("${auth.baseUrl}/v1/communities/${communityId.pathPart()}/icon") {
+            bearerAuth(token); contentType(ContentType.parse(mimeType)); setBody(bytes)
+        }
+        val text = response.bodyAsText()
+        if (response.status.value !in 200..299) throw AuthApiException(errorMessage(text, response.status.value), response.status.value)
+        return JSONObject(text)
+    }
+
+    suspend fun deleteCommunityIcon(token: String, communityId: String) =
+        delete("/v1/communities/${communityId.pathPart()}/icon", token)
+
+    suspend fun downloadCommunityIcon(token: String, reference: String): ByteArray {
+        require(reference.startsWith("/v1/communities/") && !reference.contains("..") && !reference.contains("://"))
+        val response = auth.client.get("${auth.baseUrl.trimEnd('/')}$reference") { bearerAuth(token) }
+        if (response.status.value !in 200..299) throw AuthApiException(errorMessage(response.bodyAsText(), response.status.value), response.status.value)
+        return response.bodyAsBytes()
+    }
+
     suspend fun communityAudit(token: String, communityId: String) = getJson("/v1/communities/${communityId.pathPart()}/audit", token)
     suspend fun communityReports(token: String, communityId: String) = getJson("/v1/communities/${communityId.pathPart()}/reports", token)
     suspend fun reportMember(token: String, communityId: String, userId: String, reason: String) = postJson(
@@ -290,7 +321,8 @@ data class ChannelItem(
     val mood: String,
     val communityId: String,
     val category: String = "",
-    val participants: List<String> = emptyList()
+    val participants: List<String> = emptyList(),
+    val type: String = "text"
 ) {
     val isDirectMessage: Boolean get() = participants.isNotEmpty()
 }

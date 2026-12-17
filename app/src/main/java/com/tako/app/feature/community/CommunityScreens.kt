@@ -129,9 +129,9 @@ fun CommunitiesScreen(api: CommunityApi, token: String, onOpenChannel: (String) 
                         modifier = Modifier.fillMaxWidth()
                     )
                     Text("Tipo de canal", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    ChannelTypeOption("text", "Texto", "Chat por mensagens", Icons.Filled.Tag, true) { selectedChannelType = "text" }
-                    ChannelTypeOption("voice", "Voz", "Ainda não disponível na API do servidor", Icons.Filled.VolumeUp, false) { selectedChannelType = "voice" }
-                    ChannelTypeOption("forum", "Fórum", "Ainda não disponível na API do servidor", Icons.Filled.Forum, false) { selectedChannelType = "forum" }
+                    ChannelTypeOption("text", "Texto", "Chat por mensagens", Icons.Filled.Tag, true, selectedChannelType == "text") { selectedChannelType = "text" }
+                    ChannelTypeOption("voice", "Voz", "Conversa de voz em tempo real", Icons.Filled.VolumeUp, true, selectedChannelType == "voice") { selectedChannelType = "voice" }
+                    ChannelTypeOption("forum", "Fórum", "Tópicos e discussões", Icons.Filled.Forum, true, selectedChannelType == "forum") { selectedChannelType = "forum" }
                     Text("Canais privados ficam visíveis para moderadores e cargos superiores.", style = MaterialTheme.typography.bodySmall, color = Color(0xFF92929D))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Canal privado", modifier = Modifier.weight(1f))
@@ -141,7 +141,7 @@ fun CommunitiesScreen(api: CommunityApi, token: String, onOpenChannel: (String) 
             },
             confirmButton = {
                 TextButton(
-                    enabled = newChannelName.trim().isNotEmpty() && selectedChannelType == "text",
+                    enabled = newChannelName.trim().isNotEmpty(),
                     onClick = {
                         val channelName = newChannelName.trim()
                         scope.launch {
@@ -151,7 +151,8 @@ fun CommunitiesScreen(api: CommunityApi, token: String, onOpenChannel: (String) 
                                     name = channelName,
                                     mood = "text",
                                     communityId = selectedCommunity.id,
-                                    minimumRole = if (privateChannel) "moderator" else null
+                                    minimumRole = if (privateChannel) "moderator" else null,
+                                    type = selectedChannelType
                                 )
                             }.onSuccess {
                                 newChannelName = ""
@@ -252,7 +253,7 @@ fun CommunitiesScreen(api: CommunityApi, token: String, onOpenChannel: (String) 
                                         .padding(horizontal = 10.dp, vertical = 12.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Icon(Icons.Filled.Tag, null, tint = Color(0xFF858591), modifier = Modifier.size(20.dp))
+                                    Icon(when (channel.type) { "voice" -> Icons.Filled.VolumeUp; "forum" -> Icons.Filled.Forum; else -> Icons.Filled.Tag }, null, tint = Color(0xFF858591), modifier = Modifier.size(20.dp))
                                     Text(channel.name, Modifier.padding(start = 10.dp).weight(1f), color = Color(0xFFD5D5DD), style = MaterialTheme.typography.bodyLarge)
                                     Text(channel.mood, color = Color(0xFF777780), style = MaterialTheme.typography.labelSmall)
                                 }
@@ -427,6 +428,7 @@ private fun ChannelTypeOption(
     description: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     enabled: Boolean,
+    selected: Boolean,
     onSelect: () -> Unit
 ) {
     Row(
@@ -439,7 +441,7 @@ private fun ChannelTypeOption(
             Text(title, color = if (enabled) Color.White else Color(0xFF9999A3))
             Text(description, color = Color(0xFF858591), style = MaterialTheme.typography.bodySmall)
         }
-        RadioButton(selected = value == "text", onClick = onSelect, enabled = enabled)
+        RadioButton(selected = selected, onClick = onSelect, enabled = enabled)
     }
 }
 
