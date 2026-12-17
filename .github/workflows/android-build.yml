@@ -61,6 +61,28 @@ jobs:
           fi
           exit "$result"
 
+      - name: Report lint diagnostics
+        if: ${{ failure() }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os, xml.etree.ElementTree as ET
+          paths = ['app/build/reports/lint-results-debug.xml', 'app/build/intermediates/lint_vital_partial_results/debug/lintVitalAnalyzeDebug/out/lint-results-debug.xml']
+          found = False
+          for path in paths:
+              if not os.path.exists(path):
+                  continue
+              for issue in ET.parse(path).getroot().iter('issue'):
+                  found = True
+                  location = issue.find('location')
+                  file = location.get('file', '') if location is not None else ''
+                  line = location.get('line', '') if location is not None else ''
+                  message = (issue.get('message') or '').replace('%', '%25').replace('\\r', '%0D').replace('\\n', '%0A')
+                  print(f"::error file={file},line={line},title=Android lint::{issue.get('id')} [{issue.get('severity')}]: {message}")
+          if not found:
+              print('No lint XML diagnostics were written.')
+          PY
+
       - name: Report unit test failure details
         if: ${{ failure() }}
         shell: bash
