@@ -1,0 +1,161 @@
+name: Android build
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  assemble-debug:
+    name: Compile debug APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v5
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle 8.11.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      # GitHub's ubuntu-latest image already provisions Android SDK at ANDROID_HOME.
+      # Avoid downloading command-line tools from Google's repository during the job.
+      - name: Install Android platform and build tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${ANDROID_HOME:?Android SDK is not present on this GitHub runner image}"
+          sdkmanager_bin="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          : "${sdkmanager_bin:?sdkmanager is missing from the runner Android SDK}"
+          echo "Using Android SDK at $ANDROID_HOME"
+          printf 'y\n%.0s' {1..100} | "$sdkmanager_bin" --sdk_root="$ANDROID_HOME" --licenses >/dev/null
+          "$sdkmanager_bin" --sdk_root="$ANDROID_HOME" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Compile debug APK
+        shell: bash
+        run: |
+          set +e
+          gradle --no-daemon --stacktrace :app:assembleDebug 2>&1 | tee gradle-build.log
+          result=${PIPESTATUS[0]}
+          if [ "$result" -ne 0 ]; then
+            diagnostics=$(grep -E '(^FAILURE:|^\* What went wrong:|^Execution failed|^e: |error:|Caused by:|OutOfMemoryError|No space left|Could not)' gradle-build.log | tail -n 12 || true)
+            if [ -z "$diagnostics" ]; then
+              diagnostics=$(tail -n 12 gradle-build.log)
+            fi
+            while IFS= read -r line; do
+              escaped=${line//'%'/'%25'}
+              escaped=${escaped//$'\r'/'%0D'}
+              escaped=${escaped//$'\n'/'%0A'}
+              echo "::error title=Gradle failure detail::$escaped"
+            done <<< "$diagnostics"
+          fi
+          exit "$result"
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: tako-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      # Only sign from the protected main branch. Never expose the release key to PR jobs.
+      - name: Build stable signed release APK
+        id: signed-release
+        if: ${{ github.ref == 'refs/heads/main' }}
+        env:
+          TAKO_RELEASE_KEYSTORE_B64: ${{ secrets.TAKO_RELEASE_KEYSTORE_B64 }}
+          TAKO_RELEASE_STORE_PASSWORD: ${{ secrets.TAKO_RELEASE_STORE_PASSWORD }}
+          TAKO_RELEASE_KEY_PASSWORD: ${{ secrets.TAKO_RELEASE_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$TAKO_RELEASE_KEYSTORE_B64" || -z "$TAKO_RELEASE_STORE_PASSWORD" || -z "$TAKO_RELEASE_KEY_PASSWORD" ]]; then
+            echo 'built=false' >> "$GITHUB_OUTPUT"
+            echo 'Configure the three TAKO_RELEASE_* repository secrets described in README.md to enable stable signed APK updates.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          keystore="$RUNNER_TEMP/tako-release.p12"
+          printf '%s' "$TAKO_RELEASE_KEYSTORE_B64" | base64 --decode > "$keystore"
+          gradle --no-daemon :app:assembleRelease \
+            -PTAKO_VERSION_CODE="$GITHUB_RUN_NUMBER" \
+            -PTAKO_RELEASE_STORE_FILE="$keystore" \
+            -PTAKO_RELEASE_STORE_PASSWORD="$TAKO_RELEASE_STORE_PASSWORD" \
+            -PTAKO_RELEASE_KEY_ALIAS=tako-release \
+            -PTAKO_RELEASE_KEY_PASSWORD="$TAKO_RELEASE_KEY_PASSWORD"
+          echo 'built=true' >> "$GITHUB_OUTPUT"
+
+      - name: Upload stable signed release APK
+        if: ${{ steps.signed-release.outputs.built == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: tako-release-apk
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Distribute release through Firebase App Distribution
+        if: ${{ steps.signed-release.outputs.built == 'true' }}
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          FIREBASE_TESTER_GROUPS: ${{ vars.FIREBASE_TESTER_GROUPS }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$FIREBASE_SERVICE_ACCOUNT_JSON" ]]; then
+            echo 'Firebase App Distribution skipped: configure FIREBASE_SERVICE_ACCOUNT_JSON.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          credentials="$RUNNER_TEMP/firebase-service-account.json"
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT_JSON" > "$credentials"
+          chmod 600 "$credentials"
+          FIREBASE_SERVICE_CREDENTIALS="$credentials" gradle --no-daemon appDistributionUploadRelease
+
+  backend-test:
+    name: Test Go API and PostgreSQL auth
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:16-alpine
+        env:
+          POSTGRES_DB: tako_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d tako_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v5
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.23.4"
+          cache-dependency-path: backend/go.sum
+
+      - name: Verify Go modules
+        working-directory: backend
+        run: |
+          go mod tidy
+          git diff --exit-code -- go.mod go.sum
+
+      - name: Test API and PostgreSQL account flow
+        working-directory: backend
+        env:
+          TAKO_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/tako_test?sslmode=disable
+        run: go test -race ./...
