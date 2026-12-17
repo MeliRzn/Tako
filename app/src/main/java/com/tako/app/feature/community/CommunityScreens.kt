@@ -271,7 +271,14 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
     suspend fun refreshChannels() {
         loading = true
         runCatching {
-            channels = api.channels(token)
+            val allChannels = api.channels(token)
+            val directOrder = runCatching { api.conversationOrder(token) }.getOrDefault(emptyList())
+                .withIndex().associate { it.value to it.index }
+            channels = allChannels.sortedWith(
+                compareBy<ChannelItem> { if (it.communityId.isBlank()) 0 else 1 }
+                    .thenBy { directOrder[it.id] ?: Int.MAX_VALUE }
+                    .thenBy { it.name.lowercase() }
+            )
             if (!initialChannelId.isNullOrBlank()) selected = channels.firstOrNull { it.id == initialChannelId }
         }.onSuccess { error = null }.onFailure { error = it.message ?: "Não foi possível carregar mensagens." }
         loading = false
