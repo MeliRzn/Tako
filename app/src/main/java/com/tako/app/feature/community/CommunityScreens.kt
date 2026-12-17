@@ -481,7 +481,7 @@ fun ConversationsScreen(
             channels = api.channels(token)
             conversations = api.conversations(token)
             friends = runCatching { api.friends(token).asFriendList("friends") }.getOrDefault(emptyList())
-            if (!initialChannelId.isNullOrBlank()) selected = channels.firstOrNull { it.id == initialChannelId && it.isDirectMessage }
+            if (!initialChannelId.isNullOrBlank()) selected = channels.firstOrNull { it.id == initialChannelId }
         }.onSuccess { error = null }.onFailure { error = it.message ?: "Não foi possível carregar mensagens." }
         loading = false
     }
@@ -619,6 +619,9 @@ fun ConversationsScreen(
                 }
                 TextButton(onClick = { scope.launch { refreshMessages(channel) } }) { Text("⌕", color = Color.White, style = MaterialTheme.typography.titleLarge) }
             }
+            if (channel.type == "voice" && !channel.isDirectMessage) {
+                LiveKitRoomPanel(api, token, channel.id) { error = it }
+            } else {
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) }
             LazyColumn(Modifier.weight(1f).padding(horizontal = 16.dp), reverseLayout = false, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(messages, key = { it.id }) { message ->
@@ -644,6 +647,7 @@ fun ConversationsScreen(
                             .onFailure { error = it.message ?: "Falha ao enviar mensagem." }
                     }
                 }, enabled = draft.isNotBlank()) { Text("Enviar", color = Accent) }
+            }
             }
         }
     }

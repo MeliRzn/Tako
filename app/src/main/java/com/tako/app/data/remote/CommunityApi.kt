@@ -212,7 +212,10 @@ class CommunityApi(private val auth: AuthApi) : AutoCloseable {
     }
 
     suspend fun createMeeting(token: String, channelId: String) =
-        postJson("/v1/channels/${channelId.pathPart()}/meeting", token)
+        JSONObjectOrArray(request("POST", "/v1/channels/${channelId.pathPart()}/meeting", token))
+
+    suspend fun privateCallMeeting(token: String, callId: String) =
+        JSONObjectOrArray(request("POST", "/v1/calls/${callId.pathPart()}/meeting", token))
 
     suspend fun forumTopics(token: String, channelId: String, after: Int? = null): JSONArray {
         val suffix = after?.let { "?after=$it" }.orEmpty()
