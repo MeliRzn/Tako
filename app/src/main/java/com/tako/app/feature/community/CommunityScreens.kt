@@ -4,6 +4,7 @@ import android.graphics.BitmapFactory
 import android.Manifest
 import android.content.pm.PackageManager
 import android.content.Intent
+import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.MediaRecorder
@@ -53,7 +54,9 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -310,8 +313,15 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
         loading = false
     }
     suspend fun refreshMessages(channel: ChannelItem) {
-        runCatching { messages = api.messages(token, channel.id) }
-            .onFailure { error = it.message ?: "Não foi possível carregar mensagens." }
+        runCatching {
+            val loaded = api.messages(token, channel.id)
+            messages = loaded
+            val lastVisibleId = loaded.maxOfOrNull { it.id } ?: 0
+            if (lastVisibleId > 0) {
+                api.markRead(token, channel.id, lastVisibleId)
+                channels = channels.map { if (it.id == channel.id) it.copy(unreadCount = 0) else it }
+            }
+        }.onFailure { error = it.message ?: "Não foi possível carregar mensagens." }
     }
     val callSession = remember(context) { LiveKitCallSession(context) }
     androidx.compose.runtime.DisposableEffect(callSession) {
@@ -579,34 +589,36 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
         val channel = selected!!
         Column(Modifier.fillMaxSize().background(Color.Black)) {
             Row(
-                Modifier.fillMaxWidth().background(Panel).padding(horizontal = 12.dp, vertical = 12.dp),
+                Modifier.fillMaxWidth().height(58.dp).background(Panel).padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(onClick = { selected = null; messages = emptyList() }) { Text("‹") }
+                IconButton(onClick = { selected = null; messages = emptyList() }, modifier = Modifier.size(40.dp)) {
+                    Text("‹", color = Color.White, style = MaterialTheme.typography.headlineMedium)
+                }
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(channel.name, color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
+                        Text(channel.name, color = Color.White, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium, maxLines = 1)
                         if (channel.peerVerified) Text("  ✓", color = Color(0xFF61A8FF), fontWeight = FontWeight.Bold)
                     }
                     Text(if (channel.communityId.isNotBlank()) "Canal · ${channel.mood}" else if (channel.memberCount > 2) "Grupo" else "Conversa privada", color = Color(0xFF8E8E99), style = MaterialTheme.typography.labelSmall)
                 }
                 if (channel.communityId.isBlank()) {
-                    TextButton(onClick = {
+                    IconButton(onClick = {
                         scope.launch {
                             runCatching { api.createCall(token, channel.id, "audio") as JSONObject }
                                 .onSuccess { outgoingCall = it; callError = null }
                                 .onFailure { error = it.message ?: "Não foi possível iniciar a ligação." }
                         }
-                    }) { Icon(Icons.Filled.Call, contentDescription = "Ligar", tint = Accent) }
-                    TextButton(onClick = {
+                    }, modifier = Modifier.size(40.dp)) { Icon(Icons.Filled.Call, contentDescription = "Ligar", tint = Accent, modifier = Modifier.size(21.dp)) }
+                    IconButton(onClick = {
                         scope.launch {
                             runCatching { api.createCall(token, channel.id, "video") as JSONObject }
                                 .onSuccess { outgoingCall = it; callError = null }
                                 .onFailure { error = it.message ?: "Não foi possível iniciar a videochamada." }
                         }
-                    }) { Icon(Icons.Filled.Videocam, contentDescription = "Videochamada", tint = Accent) }
+                    }, modifier = Modifier.size(40.dp)) { Icon(Icons.Filled.Videocam, contentDescription = "Videochamada", tint = Accent, modifier = Modifier.size(21.dp)) }
                 }
-                TextButton(onClick = { scope.launch { refreshMessages(channel) } }) { Text("⌕", color = Color.White, style = MaterialTheme.typography.titleLarge) }
+                IconButton(onClick = { scope.launch { refreshMessages(channel) } }, modifier = Modifier.size(40.dp)) { Text("⌕", color = Color.White, style = MaterialTheme.typography.titleLarge) }
             }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) }
             LazyColumn(Modifier.weight(1f).padding(horizontal = 16.dp), reverseLayout = false, verticalArrangement = Arrangement.spacedBy(12.dp)) {
