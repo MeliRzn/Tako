@@ -453,7 +453,7 @@ private fun ProfileEditPage(
                         .onFailure { issue = it.message ?: "Não foi possível salvar o perfil." }
                     saving = false
                 }
-            }) { Text(if (saving) "Salvando…" else "Salvar", color = Accent) }
+            }) { Text(if (saving) "Salvando…" else "Salvar", color = Color(0xFF716BFF)) }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("Banner", color = Color(0xFFB9B9C2), style = MaterialTheme.typography.labelLarge)
