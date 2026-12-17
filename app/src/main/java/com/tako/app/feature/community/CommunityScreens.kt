@@ -347,7 +347,7 @@ fun CommunitiesScreen(api: CommunityApi, token: String, onOpenChannel: (String) 
                         }
                     } else if (selectedCommunityId.isBlank()) {
                         item {
-                            Text("Amigos", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(vertical = 12.dp))
+                            Text("Contatos", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(vertical = 12.dp))
                         }
                         item {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -404,7 +404,7 @@ fun CommunitiesScreen(api: CommunityApi, token: String, onOpenChannel: (String) 
                                 }
                             }
                         }
-                        item { SectionLabel("SEUS AMIGOS") }
+                        item { SectionLabel("CONTATOS") }
                         if (friends.isEmpty()) item {
                             Text("Seus amigos aparecerão aqui.", color = Color(0xFF8E8E99), modifier = Modifier.padding(vertical = 16.dp))
                         } else items(friends, key = { it.optString("id") }) { friend ->

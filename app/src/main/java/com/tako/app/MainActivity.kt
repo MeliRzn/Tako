@@ -348,12 +348,17 @@ private fun ProfileHome(user: AuthUser, onLogout: () -> Unit, api: CommunityApi,
             TakoUserIdentity(profileIdentity, fontSize = 26.sp, badgeSize = 26.dp, color = Color.White, showUsername = true)
             Text(publicProfile.optString("status").ifBlank { "TAKO" }, style = MaterialTheme.typography.bodyMedium, color = Color(0xFFB7B7C0))
             if (user.email.isNotBlank()) Text(user.email, style = MaterialTheme.typography.bodySmall, color = Color(0xFF888894))
-            Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("🎮", "🌙", "💬", "🟣").forEach { mark ->
-                    Box(Modifier.clip(RoundedCornerShape(12.dp)).background(Color(0xFF17171C)).padding(horizontal = 12.dp, vertical = 7.dp)) { Text(mark) }
+            Card(
+                Modifier.fillMaxWidth().padding(top = 14.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF111114))
+            ) {
+                Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    ProfileMetric("Seguidores", user.followersCount?.toString() ?: "—")
+                    ProfileMetric("Seguindo", user.followingCount?.toString() ?: "—")
                 }
             }
-            Button(onClick = { showEdit = true }, Modifier.fillMaxWidth().padding(top = 16.dp), shape = RoundedCornerShape(14.dp)) {
+            Button(onClick = { showEdit = true }, Modifier.fillMaxWidth().padding(top = 12.dp), shape = RoundedCornerShape(14.dp)) {
                 Text("✎  Editar perfil", fontWeight = FontWeight.Bold)
             }
             Row(Modifier.fillMaxWidth().padding(top = 16.dp).border(width = 0.dp, color = Color.Transparent), horizontalArrangement = Arrangement.SpaceEvenly) {
@@ -392,6 +397,14 @@ private fun ProfileHome(user: AuthUser, onLogout: () -> Unit, api: CommunityApi,
             notice?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 10.dp)) }
             TextButton(onClick = onLogout, Modifier.padding(top = 10.dp, bottom = 18.dp)) { Text("Sair da conta", color = Color(0xFFFF8D9B)) }
         }
+    }
+}
+
+@Composable
+private fun ProfileMetric(label: String, value: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(value, color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text(label, color = Color(0xFF9A9AA4), style = MaterialTheme.typography.labelMedium)
     }
 }
 
