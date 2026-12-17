@@ -266,6 +266,9 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
     var recordingFile by remember { mutableStateOf<File?>(null) }
     var recordingStartedAt by remember { mutableStateOf(0L) }
     val callSession = remember(context) { LiveKitCallSession(context) }
+    androidx.compose.runtime.DisposableEffect(callSession) {
+        onDispose { scope.launch { runCatching { callSession.disconnect() } } }
+    }
     fun beginVoiceRecording() {
         runCatching {
             val output = File(context.cacheDir, "tako-voice-${System.currentTimeMillis()}.m4a")
@@ -343,6 +346,14 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
                 val calls = (0 until list.length()).mapNotNull { list.optJSONObject(it) }
                 incomingCall = calls.firstOrNull {
                     it.optString("callee") == currentUserId && it.optString("state") == "ringing"
+                }
+                val activeId = activeCall?.optString("id").orEmpty()
+                if (activeId.isNotBlank()) {
+                    val currentActive = calls.firstOrNull { it.optString("id") == activeId }
+                    if (currentActive == null || currentActive.optString("state") != "active") {
+                        runCatching { callSession.disconnect() }
+                        activeCall = null
+                    }
                 }
                 val outgoingId = outgoingCall?.optString("id").orEmpty()
                 if (outgoingId.isNotBlank()) {
