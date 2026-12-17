@@ -1,5 +1,7 @@
 package com.tako.app.feature.community
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -46,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -225,6 +228,7 @@ private fun SectionLabel(text: String) {
 @Composable
 fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: String? = null) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     var channels by remember { mutableStateOf<List<ChannelItem>>(emptyList()) }
     var selected by remember { mutableStateOf<ChannelItem?>(null) }
     var messages by remember { mutableStateOf<List<ChatMessage>>(emptyList()) }
@@ -232,6 +236,19 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
     var search by rememberSaveable { mutableStateOf("") }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
+    val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            runCatching {
+                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("Não foi possível ler o arquivo.")
+                val channelId = selected?.id ?: error("Conversa não selecionada.")
+                val metadata = api.uploadFile(token, channelId, bytes)
+                val fileId = metadata.optString("id")
+                require(fileId.isNotBlank()) { "A API não retornou o identificador do arquivo." }
+                api.sendAttachment(token, channelId, fileId)
+            }.onSuccess { selected?.let { refreshMessages(it) }; error = null }
+                .onFailure { error = it.message ?: "Não foi possível enviar o arquivo." }
+        }
+    }
     suspend fun refreshChannels() {
         loading = true
         runCatching {
@@ -312,13 +329,20 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
                         }
                         Column(Modifier.padding(start = 10.dp, top = 2.dp)) {
                             Text(message.author, color = Color.White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                            Text(message.text.ifBlank { "[conteúdo]" }, color = Color(0xFFE1E1E7), style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                message.text.ifBlank { if (message.attachment.isNotBlank()) "📎 Anexo enviado" else "[conteúdo]" },
+                                color = Color(0xFFE1E1E7),
+                                style = MaterialTheme.typography.bodyLarge
+                            )
                         }
                     }
                 }
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(42.dp).clip(CircleShape).background(Raised), contentAlignment = Alignment.Center) { Icon(Icons.Filled.Add, "Anexo", tint = Color(0xFFB3B3BD)) }
+                Box(
+                    Modifier.size(42.dp).clip(CircleShape).background(Raised).clickable { attachmentPicker.launch(arrayOf("*/*")) },
+                    contentAlignment = Alignment.Center
+                ) { Icon(Icons.Filled.Add, "Anexar arquivo", tint = Color(0xFFB3B3BD)) }
                 OutlinedTextField(value = draft, onValueChange = { draft = it.take(4000) }, placeholder = { Text("Conversar em #${channel.name}") }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(24.dp), singleLine = false)
                 TextButton(onClick = {
                     val text = draft.trim()
