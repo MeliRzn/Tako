@@ -647,12 +647,20 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
                 IconButton(onClick = { selected = null; messages = emptyList() }, modifier = Modifier.size(40.dp)) {
                     Text("‹", color = Color.White, style = MaterialTheme.typography.headlineMedium)
                 }
-                Column(Modifier.weight(1f)) {
+                if (channel.peerId.isNotBlank() && channel.memberCount == 2) {
+                    MessageAvatar(api, token, channel.peerId, channel.name)
+                } else {
+                    Box(Modifier.size(38.dp).clip(CircleShape).background(Raised), contentAlignment = Alignment.Center) {
+                        if (channel.memberCount > 2) Icon(Icons.Filled.Groups, contentDescription = "Grupo", tint = Accent, modifier = Modifier.size(20.dp))
+                        else Text(channel.name.firstOrNull()?.uppercase() ?: "?", color = Color.White, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Column(Modifier.weight(1f).padding(start = 9.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(channel.name, color = Color.White, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium, maxLines = 1)
                         if (channel.peerVerified) Text("  ✓", color = Color(0xFF61A8FF), fontWeight = FontWeight.Bold)
                     }
-                    Text(if (channel.communityId.isNotBlank()) "Canal · ${channel.mood}" else if (channel.memberCount > 2) "Grupo" else "Conversa privada", color = Color(0xFF8E8E99), style = MaterialTheme.typography.labelSmall)
+                    Text(if (channel.communityId.isNotBlank()) "Canal · ${channel.mood}" else if (channel.memberCount > 2) "Grupo" else "online", color = Color(0xFF8E8E99), style = MaterialTheme.typography.labelSmall)
                 }
                 if (channel.communityId.isBlank()) {
                     IconButton(onClick = {
@@ -905,27 +913,27 @@ private fun CallScreenOverlay(
                     ) {
                         CallControlButton(
                             icon = if (microphoneEnabled) Icons.Filled.Mic else Icons.Filled.MicOff,
-                            label = if (microphoneEnabled) "Silenciar microfone" else "Ativar microfone",
+                            label = if (microphoneEnabled) "Mudo" else "Microfone",
                             active = !microphoneEnabled,
                             onClick = onToggleMicrophone
                         )
                         CallControlButton(
                             icon = if (speakerEnabled) Icons.Filled.VolumeUp else Icons.Filled.VolumeOff,
-                            label = if (speakerEnabled) "Desativar viva-voz" else "Ativar viva-voz",
+                            label = if (speakerEnabled) "Viva-voz" else "Som",
                             active = speakerEnabled,
                             onClick = onToggleSpeaker
                         )
                         if (videoCall) {
                             CallControlButton(
                                 icon = if (cameraEnabled) Icons.Filled.Videocam else Icons.Filled.VideocamOff,
-                                label = if (cameraEnabled) "Desligar câmera" else "Ligar câmera",
+                                label = if (cameraEnabled) "Câmera" else "Câmera",
                                 active = !cameraEnabled,
                                 onClick = onToggleCamera
                             )
                         }
                         CallControlButton(
                             icon = Icons.Filled.CallEnd,
-                            label = "Encerrar chamada",
+                            label = "Encerrar",
                             active = true,
                             danger = true,
                             onClick = onHangup
