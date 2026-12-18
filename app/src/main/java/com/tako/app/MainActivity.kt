@@ -183,39 +183,44 @@ private fun SignedInShell(user: AuthUser, accessToken: String, communityApi: Com
             }
         }
     ) { insets ->
-        Column(
-            modifier = Modifier.fillMaxSize().padding(insets).padding(horizontal = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(22.dp)
-        ) {
-            Row(
-                modifier = Modifier.padding(top = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(56.dp)
-                        .background(Color(0xFF08080B), RoundedCornerShape(16.dp))
-                        .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f), RoundedCornerShape(16.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Image(
-                        painter = painterResource(R.drawable.tako_mascot),
-                        contentDescription = "Mascote do TAKO",
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.size(54.dp)
-                    )
-                }
-                Spacer(Modifier.width(12.dp))
-                Column {
-                    Text("TAKO", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp)
-                    Text(destinations[selected].title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+        if (selected == 0) {
+            Box(Modifier.fillMaxSize().padding(insets)) {
+                ConversationsScreen(communityApi, accessToken, pendingChannelId, user.id)
             }
-            Box(Modifier.weight(1f)) {
-                when (selected) {
-                    0 -> ConversationsScreen(communityApi, accessToken, pendingChannelId, user.id)
-                    1 -> ProfileHome(user, onLogout, communityApi, accessToken)
-                    else -> EmptyFeature("Ajustes", "Preferências da sua conta.", Icons.Filled.Settings)
+        } else {
+            Column(
+                modifier = Modifier.fillMaxSize().padding(insets).padding(horizontal = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(22.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(top = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(56.dp)
+                            .background(Color(0xFF08080B), RoundedCornerShape(16.dp))
+                            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f), RoundedCornerShape(16.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Image(
+                            painter = painterResource(R.drawable.tako_mascot),
+                            contentDescription = "Mascote do TAKO",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.size(54.dp)
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text("TAKO", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp)
+                        Text(destinations[selected].title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Box(Modifier.weight(1f)) {
+                    when (selected) {
+                        1 -> ProfileHome(user, onLogout, communityApi, accessToken)
+                        else -> EmptyFeature("Ajustes", "Preferências da sua conta.", Icons.Filled.Settings)
+                    }
                 }
             }
         }
