@@ -616,7 +616,8 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
                         it.communityId.isBlank() && it.id in conversationChannelIds &&
                             (it.name.contains(search, true) || it.lastMessage.contains(search, true))
                     }
-                    if (directChannels.isEmpty()) Text("Suas conversas aparecerão aqui.", color = Color(0xFF8D8D97), modifier = Modifier.padding(top = 20.dp))
+                    Text("CONTATOS", style = MaterialTheme.typography.labelSmall, color = Color(0xFF8B8B96), fontWeight = FontWeight.Bold, letterSpacing = 1.sp, modifier = Modifier.padding(top = 16.dp, bottom = 7.dp))
+                    if (directChannels.isEmpty()) Text("Suas conversas aparecerão aqui.", color = Color(0xFF8D8D97), modifier = Modifier.padding(top = 8.dp))
                     else LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         items(directChannels, key = { it.id }) { channel ->
                             Row(
