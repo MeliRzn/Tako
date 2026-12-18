@@ -94,14 +94,18 @@ fun ConversationsScreen(
         runCatching {
             coroutineScope {
                 val channelsRequest = async { api.channels(token) }
-                val communitiesRequest = if (mode == ChatDirectoryMode.GROUPS) {
-                    async { runCatching { api.communities(token) }.getOrDefault(emptyList()) }
-                } else null
+                val communitiesRequest = async<List<CommunityItem>> {
+                    if (mode == ChatDirectoryMode.GROUPS) {
+                        runCatching { api.communities(token) }.getOrDefault(emptyList())
+                    } else {
+                        emptyList()
+                    }
+                }
                 val conversationsRequest = async {
                     runCatching { api.conversationDetails(token, currentUserId) }.getOrDefault(emptyList())
                 }
                 val allChannels = channelsRequest.await()
-                val communityList = communitiesRequest?.await().orEmpty()
+                val communityList = communitiesRequest.await()
                 val conversations = conversationsRequest.await()
                 val conversationByChannel = conversations.associateBy { it.channelId }
                 val directOrder = conversations.withIndex().associate { it.value.channelId to it.index }
