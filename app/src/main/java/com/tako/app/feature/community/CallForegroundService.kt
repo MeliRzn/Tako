@@ -11,7 +11,6 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import com.tako.app.MainActivity
-import com.tako.app.R
 
 /**
  * Keeps an active LiveKit call eligible to use microphone/camera after the activity is backgrounded.
@@ -54,7 +53,7 @@ class CallForegroundService : Service() {
             .setContentIntent(openApp)
             .build()
 
-        val serviceTypes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        val serviceTypes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or
                 if (video) ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA else 0
         } else 0
