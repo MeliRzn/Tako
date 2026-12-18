@@ -140,6 +140,7 @@ private fun SignedInShell(user: AuthUser, accessToken: String, communityApi: Com
         Destination("Ajustes", Icons.Filled.Settings)
     )
     var selected by rememberSaveable { mutableIntStateOf(0) }
+    var conversationOpen by rememberSaveable { mutableStateOf(false) }
     var pendingChannelId by rememberSaveable { mutableStateOf<String?>(notificationChannel) }
     LaunchedEffect(openCalls, notificationChannel) {
         if (openCalls || !notificationChannel.isNullOrBlank()) selected = 0
@@ -171,11 +172,22 @@ private fun SignedInShell(user: AuthUser, accessToken: String, communityApi: Com
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+            if (!(selected == 0 && conversationOpen)) NavigationBar(
+                containerColor = Color(0xFF211F2B),
+                contentColor = Color(0xFFE9E3FF),
+                tonalElevation = 8.dp
+            ) {
                 destinations.forEachIndexed { index, destination ->
                     NavigationBarItem(
                         selected = selected == index,
-                        onClick = { selected = index },
+                        onClick = { selected = index; conversationOpen = false },
+                        colors = androidx.compose.material3.NavigationBarItemDefaults.colors(
+                            selectedIconColor = Color(0xFF29243A),
+                            selectedTextColor = Color(0xFFD8CEFF),
+                            indicatorColor = Color(0xFFB8AEFF),
+                            unselectedIconColor = Color(0xFFB8B1C8),
+                            unselectedTextColor = Color(0xFFB8B1C8)
+                        ),
                         icon = { Icon(destination.icon, contentDescription = destination.title) },
                         label = { Text(destination.title) }
                     )
@@ -185,7 +197,7 @@ private fun SignedInShell(user: AuthUser, accessToken: String, communityApi: Com
     ) { insets ->
         if (selected == 0) {
             Box(Modifier.fillMaxSize().padding(insets)) {
-                ConversationsScreen(communityApi, accessToken, pendingChannelId, user.id)
+                ConversationsScreen(communityApi, accessToken, pendingChannelId, user.id) { opened -> conversationOpen = opened }
             }
         } else {
             Column(
