@@ -51,6 +51,7 @@ import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.material.icons.filled.VolumeDown
 import androidx.compose.material.icons.filled.VideocamOff
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -909,17 +910,17 @@ private fun CallScreenOverlay(
                     Text(if (videoCall) "Videochamada" else "Chamada de voz", color = Color(0xFFB8B8C5), style = MaterialTheme.typography.labelLarge)
                     Row(
                         Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         CallControlButton(
                             icon = if (microphoneEnabled) Icons.Filled.Mic else Icons.Filled.MicOff,
-                            label = if (microphoneEnabled) "Mudo" else "Microfone",
+                            label = if (microphoneEnabled) "Silenciar" else "Ativar mic",
                             active = !microphoneEnabled,
                             onClick = onToggleMicrophone
                         )
                         CallControlButton(
-                            icon = if (speakerEnabled) Icons.Filled.VolumeUp else Icons.Filled.VolumeOff,
+                            icon = if (speakerEnabled) Icons.Filled.VolumeUp else Icons.Filled.VolumeDown,
                             label = if (speakerEnabled) "Viva-voz" else "Som",
                             active = speakerEnabled,
                             onClick = onToggleSpeaker
@@ -972,12 +973,12 @@ private fun CallControlButton(
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
         androidx.compose.material3.IconButton(
             onClick = onClick,
-            modifier = Modifier.size(56.dp).clip(CircleShape)
+            modifier = Modifier.size(52.dp).clip(CircleShape)
                 .background(if (danger) Color(0xFFB8324A) else if (active) Color(0xFF454052) else Color(0xFF292933))
         ) {
             Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(24.dp))
         }
-        Text(label, color = Color(0xFFD0D0D8), style = MaterialTheme.typography.labelSmall, maxLines = 1)
+        Text(label, Modifier.width(60.dp), color = Color(0xFFD0D0D8), style = MaterialTheme.typography.labelSmall, maxLines = 1, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
 
