@@ -44,6 +44,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
@@ -763,46 +764,183 @@ private fun CallScreenOverlay(
     incoming: Boolean,
     outgoing: Boolean,
     connected: Boolean,
+    room: Room?,
+    localVideo: VideoTrack?,
+    remoteVideo: VideoTrack?,
+    microphoneEnabled: Boolean,
+    cameraEnabled: Boolean,
+    speakerEnabled: Boolean,
+    onToggleMicrophone: () -> Unit,
+    onToggleSpeaker: () -> Unit,
+    onToggleCamera: () -> Unit,
     onAccept: () -> Unit,
     onDecline: () -> Unit,
     onCancel: () -> Unit,
     onHangup: () -> Unit
 ) {
+    val videoCall = kind == "video"
     Dialog(onDismissRequest = {}, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxSize().background(Color(0xFF08080E))) {
-            Column(
-                Modifier.align(Alignment.Center).padding(horizontal = 28.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(18.dp)
-            ) {
-                Box(Modifier.size(116.dp).clip(CircleShape).background(Accent), contentAlignment = Alignment.Center) {
-                    Text(contactName.firstOrNull()?.uppercase() ?: "T", color = Color.White, style = MaterialTheme.typography.displayLarge, fontWeight = FontWeight.Bold)
-                }
-                Text(contactName, color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                Text(
-                    when {
-                        connected -> if (kind == "video") "Videochamada conectada" else "Chamada conectada"
-                        incoming -> if (kind == "video") "Videochamada recebida" else "Chamada recebida"
-                        outgoing -> "Chamando…"
-                        else -> "Conectando…"
-                    },
-                    color = Color(0xFFB8B8C5), style = MaterialTheme.typography.titleMedium
-                )
-                if (incoming) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(30.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Button(onClick = onDecline, colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color(0xFFB8324A))) { Text("Recusar") }
-                        Button(onClick = onAccept, colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color(0xFF2D9D68))) { Text("Atender") }
-                    }
+            if (connected && videoCall && room != null) {
+                if (remoteVideo != null) {
+                    CallVideoSurface(room, remoteVideo, Modifier.fillMaxSize())
                 } else {
-                    Button(
-                        onClick = if (connected) onHangup else onCancel,
-                        colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color(0xFFB8324A))
-                    ) { Text(if (connected) "Desligar" else "Cancelar chamada") }
+                    Box(Modifier.fillMaxSize().background(Color(0xFF15151D)), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Box(Modifier.size(112.dp).clip(CircleShape).background(Accent), contentAlignment = Alignment.Center) {
+                                Text(contactName.firstOrNull()?.uppercase() ?: "T", color = Color.White, style = MaterialTheme.typography.displayLarge, fontWeight = FontWeight.Bold)
+                            }
+                            Text("Aguardando vídeo da outra pessoa…", color = Color.White, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+                if (localVideo != null) {
+                    CallVideoSurface(
+                        room,
+                        localVideo,
+                        Modifier.align(Alignment.TopEnd).padding(top = 54.dp, end = 16.dp)
+                            .size(width = 112.dp, height = 158.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .border(1.dp, Color.White.copy(alpha = 0.65f), RoundedCornerShape(16.dp))
+                    )
+                }
+                Text(
+                    contactName,
+                    Modifier.align(Alignment.TopStart).padding(start = 20.dp, top = 26.dp)
+                        .clip(RoundedCornerShape(18.dp)).background(Color.Black.copy(alpha = 0.45f))
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    color = Color.White,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+            } else {
+                Column(
+                    Modifier.align(Alignment.Center).padding(horizontal = 28.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(18.dp)
+                ) {
+                    Box(Modifier.size(116.dp).clip(CircleShape).background(Accent), contentAlignment = Alignment.Center) {
+                        Text(contactName.firstOrNull()?.uppercase() ?: "T", color = Color.White, style = MaterialTheme.typography.displayLarge, fontWeight = FontWeight.Bold)
+                    }
+                    Text(contactName, color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        when {
+                            connected -> "Chamada conectada"
+                            incoming -> if (videoCall) "Videochamada recebida" else "Chamada recebida"
+                            outgoing -> "Chamando…"
+                            else -> "Conectando…"
+                        },
+                        color = Color(0xFFB8B8C5), style = MaterialTheme.typography.titleMedium
+                    )
+                    if (videoCall && connected && localVideo != null && room != null) {
+                        CallVideoSurface(room, localVideo, Modifier.width(180.dp).height(240.dp).clip(RoundedCornerShape(18.dp)))
+                    }
                 }
             }
-            Text("TAKO", Modifier.align(Alignment.BottomCenter).padding(bottom = 30.dp), color = Color(0xFF6D6D7A), style = MaterialTheme.typography.labelSmall, letterSpacing = 3.sp)
+
+            if (connected) {
+                Column(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                        .background(Color(0xDD101018)).padding(horizontal = 18.dp, vertical = 22.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Text(if (videoCall) "Videochamada" else "Chamada de voz", color = Color(0xFFB8B8C5), style = MaterialTheme.typography.labelLarge)
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        CallControlButton(
+                            icon = if (microphoneEnabled) Icons.Filled.Mic else Icons.Filled.MicOff,
+                            label = if (microphoneEnabled) "Silenciar microfone" else "Ativar microfone",
+                            active = !microphoneEnabled,
+                            onClick = onToggleMicrophone
+                        )
+                        CallControlButton(
+                            icon = if (speakerEnabled) Icons.Filled.VolumeUp else Icons.Filled.VolumeOff,
+                            label = if (speakerEnabled) "Desativar viva-voz" else "Ativar viva-voz",
+                            active = speakerEnabled,
+                            onClick = onToggleSpeaker
+                        )
+                        if (videoCall) {
+                            CallControlButton(
+                                icon = if (cameraEnabled) Icons.Filled.Videocam else Icons.Filled.VideocamOff,
+                                label = if (cameraEnabled) "Desligar câmera" else "Ligar câmera",
+                                active = !cameraEnabled,
+                                onClick = onToggleCamera
+                            )
+                        }
+                        CallControlButton(
+                            icon = Icons.Filled.CallEnd,
+                            label = "Encerrar chamada",
+                            active = true,
+                            danger = true,
+                            onClick = onHangup
+                        )
+                    }
+                }
+            } else if (incoming) {
+                Row(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 54.dp),
+                    horizontalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Button(onClick = onDecline, colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color(0xFFB8324A))) { Text("Recusar") }
+                    Button(onClick = onAccept, colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color(0xFF2D9D68))) { Text("Atender") }
+                }
+            } else {
+                Button(
+                    onClick = onCancel,
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 54.dp),
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color(0xFFB8324A))
+                ) { Text("Cancelar chamada") }
+            }
         }
     }
+}
+
+@Composable
+private fun CallControlButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    active: Boolean,
+    danger: Boolean = false,
+    onClick: () -> Unit
+) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        androidx.compose.material3.IconButton(
+            onClick = onClick,
+            modifier = Modifier.size(56.dp).clip(CircleShape)
+                .background(if (danger) Color(0xFFB8324A) else if (active) Color(0xFF454052) else Color(0xFF292933))
+        ) {
+            Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(24.dp))
+        }
+        Text(label, color = Color(0xFFD0D0D8), style = MaterialTheme.typography.labelSmall, maxLines = 1)
+    }
+}
+
+@Composable
+private fun CallVideoSurface(room: Room, track: VideoTrack, modifier: Modifier = Modifier) {
+    var attachedTrack by remember { mutableStateOf<VideoTrack?>(null) }
+    AndroidView(
+        modifier = modifier,
+        factory = { viewContext ->
+            TextureViewRenderer(viewContext).apply { room.initVideoRenderer(this) }
+        },
+        update = { renderer ->
+            if (attachedTrack !== track) {
+                attachedTrack?.removeRenderer(renderer)
+                track.addRenderer(renderer)
+                attachedTrack = track
+            }
+        },
+        onRelease = { renderer ->
+            attachedTrack?.removeRenderer(renderer)
+            attachedTrack = null
+            renderer.release()
+        }
+    )
 }
 
 @Composable
