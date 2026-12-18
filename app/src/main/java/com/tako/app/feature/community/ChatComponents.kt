@@ -229,7 +229,11 @@ fun GroupsDirectory(
                         }
                     }
                     item {
-                        SectionHeader("Conversas em grupo", groupChannels.size, Modifier.padding(horizontal = 20.dp, top = 18.dp, bottom = 8.dp))
+                        SectionHeader(
+                            title = "Conversas em grupo",
+                            count = groupChannels.size,
+                            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 8.dp)
+                        )
                     }
                     if (groupChannels.isEmpty()) {
                         item {
