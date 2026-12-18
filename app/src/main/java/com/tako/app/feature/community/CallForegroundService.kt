@@ -40,7 +40,7 @@ class CallForegroundService : Service() {
         val openApp = PendingIntent.getActivity(
             this,
             0,
-            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
@@ -55,7 +55,7 @@ class CallForegroundService : Service() {
 
         val serviceTypes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or
-                if (video) ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA else 0
+                (if (video) ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA else 0)
         } else 0
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
