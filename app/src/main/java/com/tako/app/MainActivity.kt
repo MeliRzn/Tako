@@ -337,82 +337,147 @@ private fun ProfileHome(user: AuthUser, onLogout: () -> Unit, api: CommunityApi,
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
         }.getOrNull() else null
     }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).background(Color.Black)) {
-        Box(Modifier.fillMaxWidth().height(150.dp).background(Brush.verticalGradient(listOf(Color(0xFF20264C), Color(0xFF101117))))) {
-            bannerImage?.let { Image(bitmap = it, contentDescription = "Banner do perfil", modifier = Modifier.fillMaxWidth().height(150.dp), contentScale = ContentScale.Crop) }
-            Text("TAKO PROFILE", Modifier.align(Alignment.TopEnd).padding(16.dp), color = Color(0xFFB6B9D7), style = MaterialTheme.typography.labelSmall, letterSpacing = 2.sp)
+    Column(
+        Modifier.fillMaxSize()
+            .background(Brush.verticalGradient(listOf(Color(0xFF111322), Color(0xFF090A10))))
+            .verticalScroll(rememberScrollState())
+    ) {
+        Box(
+            Modifier.fillMaxWidth().height(190.dp)
+                .background(Brush.linearGradient(listOf(Color(0xFF5B55A8), Color(0xFF24264B), Color(0xFF11121B))))
+        ) {
+            bannerImage?.let {
+                Image(bitmap = it, contentDescription = "Banner do perfil",
+                    modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            }
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xAA090A10)))))
+            Text("TAKO", Modifier.align(Alignment.TopStart).padding(20.dp),
+                color = Color.White.copy(alpha = 0.9f), fontWeight = FontWeight.ExtraBold,
+                style = MaterialTheme.typography.titleLarge, letterSpacing = 3.sp)
+            Text("PERFIL", Modifier.align(Alignment.TopEnd).padding(22.dp),
+                color = Color(0xFFE2DFFF), style = MaterialTheme.typography.labelMedium, letterSpacing = 2.sp)
             Box(
-                Modifier.align(Alignment.BottomStart).padding(start = 22.dp, bottom = 0.dp)
-                    .size(104.dp).border(6.dp, Color.Black, CircleShape).clip(CircleShape).background(Color(0xFF625BEB)),
+                Modifier.align(Alignment.BottomStart).padding(start = 20.dp, bottom = 0.dp)
+                    .size(112.dp).border(5.dp, Color(0xFF11121B), CircleShape)
+                    .clip(CircleShape).background(Color(0xFF625BEB)),
                 contentAlignment = Alignment.Center
             ) {
-                if (avatarImage != null) Image(bitmap = avatarImage!!, contentDescription = "Foto de perfil", modifier = Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
-                else Text(displayName.firstOrNull()?.uppercase() ?: "T", color = Color.White, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+                if (avatarImage != null) {
+                    Image(bitmap = avatarImage!!, contentDescription = "Foto de perfil",
+                        modifier = Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
+                } else {
+                    Text(displayName.firstOrNull()?.uppercase() ?: "T", color = Color.White,
+                        style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+                }
             }
-            Box(Modifier.align(Alignment.BottomStart).padding(start = 98.dp, bottom = 6.dp).size(23.dp).border(4.dp, Color.Black, CircleShape).clip(CircleShape).background(Color(0xFF43B581)))
+            Box(
+                Modifier.align(Alignment.BottomStart).padding(start = 102.dp, bottom = 7.dp)
+                    .size(22.dp).border(4.dp, Color(0xFF11121B), CircleShape)
+                    .clip(CircleShape).background(Color(0xFF43B581))
+            )
+            Text("EDITAR CAPA", Modifier.align(Alignment.BottomEnd).padding(16.dp)
+                .clip(RoundedCornerShape(12.dp)).background(Color(0x990B0C16))
+                .clickable { bannerPicker.launch("image/*") }.padding(horizontal = 12.dp, vertical = 8.dp),
+                color = Color.White, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
         }
-        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
-            Spacer(Modifier.height(12.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(displayName, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = Color.White)
-                if (verified) {
-                    if (verifiedBadge != null) Image(bitmap = verifiedBadge!!, contentDescription = "Selo verificado", modifier = Modifier.size(22.dp))
-                    else Text("✓", color = Color(0xFF61A8FF), fontWeight = FontWeight.ExtraBold)
-                }
-                if (founder) {
-                    if (founderBadge != null) Image(bitmap = founderBadge!!, contentDescription = "Selo fundador", modifier = Modifier.size(22.dp))
-                    else Text("✦", color = Color(0xFFFFD36A), fontWeight = FontWeight.ExtraBold)
-                }
-            }
-            Text("${user.username} · TAKO", style = MaterialTheme.typography.bodyMedium, color = Color(0xFFB7B7C0))
-            if (user.email.isNotBlank()) Text(user.email, style = MaterialTheme.typography.bodySmall, color = Color(0xFF888894))
-            Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("🎮", "🌙", "💬", "🟣").forEach { mark ->
-                    Box(Modifier.clip(RoundedCornerShape(12.dp)).background(Color(0xFF17171C)).padding(horizontal = 12.dp, vertical = 7.dp)) { Text(mark) }
-                }
-            }
-            Button(onClick = { showEdit = true }, Modifier.fillMaxWidth().padding(top = 16.dp), shape = RoundedCornerShape(14.dp)) {
-                Text("✎  Editar perfil", fontWeight = FontWeight.Bold)
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = { avatarPicker.launch("image/*") }, modifier = Modifier.weight(1f)) { Text("Alterar foto") }
-                TextButton(onClick = { bannerPicker.launch("image/*") }, modifier = Modifier.weight(1f)) { Text("Alterar banner") }
-            }
-            Row(Modifier.fillMaxWidth().padding(top = 16.dp).border(width = 0.dp, color = Color.Transparent), horizontalArrangement = Arrangement.SpaceEvenly) {
-                listOf("Principal", "Atividade", "Sobre").forEachIndexed { index, title ->
-                    Column(Modifier.weight(1f).clickable { tab = index }.padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(title, color = if (tab == index) Color(0xFF9B94FF) else Color(0xFF94949E), fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.height(9.dp))
-                        Box(Modifier.fillMaxWidth().height(2.dp).background(if (tab == index) Color(0xFF716BFF) else Color.Transparent))
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            Spacer(Modifier.height(14.dp))
+            Card(
+                Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF171925))
+            ) {
+                Column(Modifier.fillMaxWidth().padding(18.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Text(displayName, color = Color.White, style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f, fill = false))
+                        if (verified) {
+                            if (verifiedBadge != null) Image(bitmap = verifiedBadge!!, contentDescription = "Selo verificado", modifier = Modifier.size(21.dp))
+                            else Text("✓", color = Color(0xFF61A8FF), fontWeight = FontWeight.ExtraBold)
+                        }
+                        if (founder) {
+                            if (founderBadge != null) Image(bitmap = founderBadge!!, contentDescription = "Selo fundador", modifier = Modifier.size(21.dp))
+                            else Text("✦", color = Color(0xFFFFD36A), fontWeight = FontWeight.ExtraBold)
+                        }
+                    }
+                    Text("@${user.username}", color = Color(0xFFB7B8CE), style = MaterialTheme.typography.bodyMedium)
+                    if (user.email.isNotBlank()) Text(user.email, color = Color(0xFF85889E), style = MaterialTheme.typography.bodySmall)
+                    Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                        Button(onClick = { showEdit = true }, modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(14.dp)) { Text("✎  Editar perfil", fontWeight = FontWeight.Bold) }
+                        TextButton(onClick = { avatarPicker.launch("image/*") },
+                            modifier = Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(Color(0xFF28283D))) {
+                            Text("📷 Foto", color = Color(0xFFD8D5FF))
+                        }
                     }
                 }
             }
-            Spacer(Modifier.height(14.dp))
-            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF111114))) {
-                Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.Groups, null, tint = Color(0xFFB5B2FF), modifier = Modifier.size(26.dp))
-                    Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                        Text(if (tab == 0) "Seu espaço no TAKO" else if (tab == 1) "Atividade recente" else "Sobre mim", color = Color.White, fontWeight = FontWeight.SemiBold)
-                        Text(if (tab == 0) "Encontre seus servidores e conversas." else if (tab == 1) "Suas conversas aparecem conforme você participa." else "Perfil pessoal e preferências da conta." , color = Color(0xFF9A9AA4), style = MaterialTheme.typography.bodySmall)
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("🎮", "🌙", "💬", "🟣").forEach { mark ->
+                    Box(Modifier.weight(1f).clip(RoundedCornerShape(13.dp))
+                        .background(Color(0xFF191B29)).padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center) { Text(mark) }
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 16.dp).clip(RoundedCornerShape(15.dp))
+                .background(Color(0xFF151724)), horizontalArrangement = Arrangement.SpaceEvenly) {
+                listOf("Principal", "Atividade", "Sobre").forEachIndexed { index, title ->
+                    Column(Modifier.weight(1f).clickable { tab = index }.padding(top = 13.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(title, color = if (tab == index) Color(0xFFC2BDFF) else Color(0xFF9294A8),
+                            fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge)
+                        Spacer(Modifier.height(11.dp))
+                        Box(Modifier.fillMaxWidth().height(3.dp)
+                            .background(if (tab == index) Color(0xFF9188FF) else Color.Transparent))
+                    }
+                }
+            }
+            Spacer(Modifier.height(13.dp))
+            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF171925))) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Groups, null, tint = Color(0xFFB5B2FF), modifier = Modifier.size(25.dp))
+                    Column(Modifier.weight(1f).padding(start = 13.dp)) {
+                        Text(if (tab == 0) "Seu espaço no TAKO" else if (tab == 1) "Atividade recente" else "Sobre mim",
+                            color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Text(if (tab == 0) "Encontre seus servidores e conversas."
+                            else if (tab == 1) "Suas conversas aparecem conforme você participa."
+                            else "Perfil pessoal e preferências da conta.",
+                            color = Color(0xFF9A9CAE), style = MaterialTheme.typography.bodySmall)
                     }
                     Text("›", color = Color(0xFFB0B0BA), style = MaterialTheme.typography.headlineSmall)
                 }
             }
-            Spacer(Modifier.height(18.dp))
-            Text("Bio", color = Color(0xFFB9B9C2), style = MaterialTheme.typography.labelLarge)
-            Text(bio.ifBlank { "Adicione uma bio para contar um pouco sobre você." }, Modifier.padding(top = 6.dp), color = if (bio.isBlank()) Color(0xFF777780) else Color.White)
-            if (status.isNotBlank()) {
-                Text("Status", Modifier.padding(top = 18.dp), color = Color(0xFFB9B9C2), style = MaterialTheme.typography.labelLarge)
-                Text(status, Modifier.padding(top = 5.dp), color = Color.White)
+            Card(Modifier.fillMaxWidth().padding(top = 12.dp), shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF171925))) {
+                Column(Modifier.padding(16.dp)) {
+                    Text("BIO", color = Color(0xFFBEBBFF), style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                    Text(bio.ifBlank { "Adicione uma bio para contar um pouco sobre você." },
+                        Modifier.padding(top = 7.dp), color = if (bio.isBlank()) Color(0xFF777B91) else Color.White)
+                }
             }
-            Card(Modifier.fillMaxWidth().padding(top = 22.dp), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF111114))) {
-                Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (status.isNotBlank()) {
+                Card(Modifier.fillMaxWidth().padding(top = 10.dp), shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF171925))) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text("STATUS", color = Color(0xFFBEBBFF), style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                        Text(status, Modifier.padding(top = 7.dp), color = Color.White)
+                    }
+                }
+            }
+            Card(Modifier.fillMaxWidth().padding(top = 10.dp), shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF171925))) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("Amigos", Modifier.weight(1f), color = Color.White, fontWeight = FontWeight.SemiBold)
                     Text("TAKO", color = Color(0xFF9C97FF), fontWeight = FontWeight.Bold)
                 }
             }
             notice?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 10.dp)) }
-            TextButton(onClick = onLogout, Modifier.padding(top = 10.dp, bottom = 18.dp)) { Text("Sair da conta", color = Color(0xFFFF8D9B)) }
+            TextButton(onClick = onLogout, Modifier.align(Alignment.CenterHorizontally).padding(top = 12.dp, bottom = 24.dp)) {
+                Text("Sair da conta", color = Color(0xFFFF8D9B))
+            }
         }
     }
     if (showEdit) {
