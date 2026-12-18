@@ -44,6 +44,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.Cameraswitch
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.filled.Videocam
@@ -291,6 +294,7 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
     var messages by remember { mutableStateOf<List<ChatMessage>>(emptyList()) }
     val messageListState = rememberLazyListState()
     var initialPositionRestored by remember(selected?.id) { mutableStateOf(false) }
+    var scrollToLatestRequest by remember { mutableIntStateOf(0) }
     var draft by rememberSaveable { mutableStateOf("") }
     var search by rememberSaveable { mutableStateOf("") }
     var loading by remember { mutableStateOf(true) }
@@ -422,7 +426,7 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
                 val fileId = metadata.optString("id")
                 require(fileId.isNotBlank()) { "A API não retornou o identificador do áudio." }
                 api.sendVoiceAttachment(token, channel.id, fileId, duration.coerceIn(1, 600_000))
-            }.onSuccess { refreshMessages(channel); error = null }
+            }.onSuccess { refreshMessages(channel); scrollToLatestRequest++; error = null }
                 .onFailure { error = it.message ?: "Não foi possível enviar o áudio." }
             output.delete()
         }
@@ -506,6 +510,7 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
         require(fileId.isNotBlank()) { "A API não retornou o identificador do arquivo." }
         api.sendAttachment(token, channel.id, fileId)
         refreshMessages(channel)
+        scrollToLatestRequest++
     }
     val photoVideoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) scope.launch {
@@ -538,10 +543,11 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
         }
     }
 
-    LaunchedEffect(selected?.id, messages.size) {
-        if (selected != null && messages.isNotEmpty() && !initialPositionRestored) {
-            messageListState.scrollToItem(messages.lastIndex)
+    LaunchedEffect(selected?.id, messages.size, scrollToLatestRequest) {
+        if (selected != null && messages.isNotEmpty() && (!initialPositionRestored || scrollToLatestRequest > 0)) {
+            messageListState.animateScrollToItem(messages.lastIndex)
             initialPositionRestored = true
+            if (scrollToLatestRequest > 0) scrollToLatestRequest = 0
         }
     }
 
@@ -787,7 +793,7 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
                             val text = draft.trim()
                             if (text.isNotEmpty()) scope.launch {
                                 runCatching { api.sendMessage(token, channel.id, text) }
-                                    .onSuccess { draft = ""; refreshMessages(channel); error = null }
+                                    .onSuccess { draft = ""; refreshMessages(channel); scrollToLatestRequest++; error = null }
                                     .onFailure { error = it.message ?: "Falha ao enviar mensagem." }
                             }
                         },
