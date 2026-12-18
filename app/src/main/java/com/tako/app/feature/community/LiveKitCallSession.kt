@@ -9,6 +9,7 @@ import io.livekit.android.events.RoomEvent
 import io.livekit.android.room.Room
 import io.livekit.android.room.track.Track
 import io.livekit.android.room.track.VideoTrack
+import io.livekit.android.room.track.LocalVideoTrack
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -105,18 +106,29 @@ class LiveKitCallSession(context: Context) {
     suspend fun toggleMicrophone(): Boolean {
         val current = room ?: return false
         val enabled = !_microphoneEnabled.value
-        _microphoneEnabled.value = current.localParticipant.setMicrophoneEnabled(enabled)
-        return _microphoneEnabled.value
+        current.localParticipant.setMicrophoneEnabled(enabled)
+        _microphoneEnabled.value = enabled
+        return enabled
     }
 
     suspend fun toggleCamera(): Boolean {
         val current = room ?: return false
         val enabled = !_cameraEnabled.value
-        _cameraEnabled.value = current.localParticipant.setCameraEnabled(enabled)
-        _localVideo.value = if (_cameraEnabled.value) {
+        current.localParticipant.setCameraEnabled(enabled)
+        _cameraEnabled.value = enabled
+        _localVideo.value = if (enabled) {
             current.localParticipant.getTrackPublication(Track.Source.CAMERA)?.track as? VideoTrack
         } else null
-        return _cameraEnabled.value
+        return enabled
+    }
+
+    fun switchCamera(): Boolean {
+        val current = room ?: return false
+        if (!_cameraEnabled.value) return false
+        val track = current.localParticipant.getTrackPublication(Track.Source.CAMERA)?.track as? LocalVideoTrack
+            ?: return false
+        track.switchCamera()
+        return true
     }
 
     fun toggleSpeaker(): Boolean {
