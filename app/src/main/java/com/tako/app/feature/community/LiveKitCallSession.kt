@@ -16,7 +16,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 
 /**
@@ -60,8 +61,8 @@ class LiveKitCallSession(context: Context) {
 
         val nextRoom = LiveKit.create(appContext)
         room = nextRoom
-        eventsJob = scope.launch {
-            nextRoom.events.collect { event ->
+        eventsJob = nextRoom.events
+            .onEach { event ->
                 when (event) {
                     is RoomEvent.TrackSubscribed -> {
                         val track = event.track as? VideoTrack
@@ -75,7 +76,7 @@ class LiveKitCallSession(context: Context) {
                     else -> Unit
                 }
             }
-        }
+            .launchIn(scope)
 
         try {
             nextRoom.connect(serverUrl, participantToken)
