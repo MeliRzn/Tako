@@ -136,28 +136,30 @@ fun ProfileScreen(
     }.getOrNull()
 
     LaunchedEffect(token, user.id) {
-        var profileVerified = false
-        var profileFounder = false
         runCatching { api.getJson("/v1/me", token) as? JSONObject }
             .onSuccess { profile ->
                 profile?.let {
                     displayName = it.optString("name", user.name)
                     bio = it.optString("bio")
                     status = it.optString("status")
-                    profileVerified = it.optBoolean("verified", it.optBoolean("email_verified", false))
-                    profileFounder = it.optBoolean("founder", false)
-                    verified = profileVerified
-                    founder = profileFounder
+                    verified = it.optBoolean("verified", it.optBoolean("email_verified", false))
+                    founder = it.optBoolean("founder", false)
                 }
             }
-        verifiedBadge = if (profileVerified) loadBadge("verified") else null
-        founderBadge = if (profileFounder) loadBadge("founder") else null
+    }
+    LaunchedEffect(token, user.id, verified, founder) {
+        verifiedBadge = if (verified) loadBadge("verified") else null
+        founderBadge = if (founder) loadBadge("founder") else null
+    }
+    LaunchedEffect(token, user.id) {
         runCatching {
             val bytes = api.userImage(token, user.id, "avatar")
             avatarImage = withContext(Dispatchers.IO) {
                 BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
             }
         }
+    }
+    LaunchedEffect(token, user.id) {
         runCatching {
             val bytes = api.userImage(token, user.id, "banner")
             bannerImage = withContext(Dispatchers.IO) {
