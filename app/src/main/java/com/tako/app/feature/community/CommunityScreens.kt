@@ -4,6 +4,7 @@ import android.graphics.BitmapFactory
 import android.Manifest
 import android.content.pm.PackageManager
 import android.content.Intent
+import android.net.Uri
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioManager
@@ -60,6 +61,8 @@ import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -275,7 +278,7 @@ private fun SectionLabel(text: String) {
 }
 
 @Composable
-fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: String? = null, currentUserId: String = "") {
+fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: String? = null, currentUserId: String = "", onConversationOpened: (Boolean) -> Unit = {}) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var channels by remember { mutableStateOf<List<ChannelItem>>(emptyList()) }
@@ -283,6 +286,8 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
     var conversationChannelIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var selectedCommunityId by rememberSaveable { mutableStateOf("") }
     var selected by remember { mutableStateOf<ChannelItem?>(null) }
+    var showAttachmentMenu by remember { mutableStateOf(false) }
+    LaunchedEffect(selected?.id) { onConversationOpened(selected != null) }
     var messages by remember { mutableStateOf<List<ChatMessage>>(emptyList()) }
     val messageListState = rememberLazyListState()
     var initialPositionRestored by remember(selected?.id) { mutableStateOf(false) }
@@ -491,16 +496,28 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
             delay(3_000)
         }
     }
+    suspend fun uploadPickedAttachment(uri: Uri, fallbackMime: String = "application/octet-stream") {
+        val channel = selected ?: error("Conversa não selecionada.")
+        val mime = context.contentResolver.getType(uri) ?: fallbackMime
+        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("Não foi possível ler o arquivo.")
+        require(bytes.isNotEmpty()) { "O arquivo selecionado está vazio." }
+        val metadata = api.uploadFile(token, channel.id, bytes, mime)
+        val fileId = metadata.optString("id")
+        require(fileId.isNotBlank()) { "A API não retornou o identificador do arquivo." }
+        api.sendAttachment(token, channel.id, fileId)
+        refreshMessages(channel)
+    }
+    val photoVideoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) scope.launch {
+            runCatching { uploadPickedAttachment(uri, "application/octet-stream") }
+                .onSuccess { error = null }
+                .onFailure { error = it.message ?: "Não foi possível enviar a mídia." }
+        }
+    }
     val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
-            runCatching {
-                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("Não foi possível ler o arquivo.")
-                val channelId = selected?.id ?: error("Conversa não selecionada.")
-                val metadata = api.uploadFile(token, channelId, bytes)
-                val fileId = metadata.optString("id")
-                require(fileId.isNotBlank()) { "A API não retornou o identificador do arquivo." }
-                api.sendAttachment(token, channelId, fileId)
-            }.onSuccess { selected?.let { refreshMessages(it) }; error = null }
+            runCatching { uploadPickedAttachment(uri) }
+                .onSuccess { error = null }
                 .onFailure { error = it.message ?: "Não foi possível enviar o arquivo." }
         }
     }
@@ -643,7 +660,7 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
                 Modifier.fillMaxWidth().height(58.dp).background(Panel).padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = { selected = null; messages = emptyList() }, modifier = Modifier.size(40.dp)) {
+                IconButton(onClick = { selected = null; messages = emptyList(); onConversationOpened(false) }, modifier = Modifier.size(40.dp)) {
                     Text("‹", color = Color.White, style = MaterialTheme.typography.headlineMedium)
                 }
                 if (channel.peerId.isNotBlank() && channel.memberCount == 2) {
@@ -724,8 +741,25 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = { attachmentPicker.launch(arrayOf("*/*")) }, modifier = Modifier.size(42.dp)) {
-                    Icon(Icons.Filled.Add, "Anexar arquivo", tint = Color(0xFFB3B3BD))
+                Box {
+                    IconButton(onClick = { showAttachmentMenu = true }, modifier = Modifier.size(42.dp)) {
+                        Icon(Icons.Filled.Add, "Anexar mídia ou arquivo", tint = Color(0xFFB3B3BD))
+                    }
+                    DropdownMenu(expanded = showAttachmentMenu, onDismissRequest = { showAttachmentMenu = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Fotos e vídeos") },
+                            leadingIcon = { Icon(Icons.Filled.Image, null) },
+                            onClick = {
+                                showAttachmentMenu = false
+                                photoVideoPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Documento ou arquivo") },
+                            leadingIcon = { Icon(Icons.Filled.AttachFile, null) },
+                            onClick = { showAttachmentMenu = false; attachmentPicker.launch(arrayOf("*/*")) }
+                        )
+                    }
                 }
                 OutlinedTextField(
                     value = draft,
@@ -784,6 +818,7 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
             onToggleMicrophone = { scope.launch { runCatching { callSession.toggleMicrophone() }.onFailure { callError = it.message } } },
             onToggleSpeaker = { runCatching { callSession.toggleSpeaker() }.onFailure { callError = it.message } },
             onToggleCamera = { scope.launch { runCatching { callSession.toggleCamera() }.onFailure { callError = it.message } } },
+            onSwitchCamera = { runCatching { callSession.switchCamera() }.onFailure { callError = it.message } },
             onAccept = {
                 pendingCall = incomingCall
                 pendingCallAccept = true
@@ -831,6 +866,7 @@ private fun CallScreenOverlay(
     onToggleMicrophone: () -> Unit,
     onToggleSpeaker: () -> Unit,
     onToggleCamera: () -> Unit,
+    onSwitchCamera: () -> Unit,
     onAccept: () -> Unit,
     onDecline: () -> Unit,
     onCancel: () -> Unit,
@@ -912,7 +948,7 @@ private fun CallScreenOverlay(
                     ) {
                         CallControlButton(
                             icon = if (microphoneEnabled) Icons.Filled.Mic else Icons.Filled.MicOff,
-                            label = if (microphoneEnabled) "Silenciar" else "Ativar mic",
+                            label = if (microphoneEnabled) "Mic ligado" else "Mic desligado",
                             active = !microphoneEnabled,
                             onClick = onToggleMicrophone
                         )
@@ -925,9 +961,15 @@ private fun CallScreenOverlay(
                         if (videoCall) {
                             CallControlButton(
                                 icon = if (cameraEnabled) Icons.Filled.Videocam else Icons.Filled.VideocamOff,
-                                label = if (cameraEnabled) "Desligar cam" else "Ligar cam",
+                                label = if (cameraEnabled) "Câmera ligada" else "Câmera desligada",
                                 active = !cameraEnabled,
                                 onClick = onToggleCamera
+                            )
+                            CallControlButton(
+                                icon = Icons.Filled.Cameraswitch,
+                                label = "Virar câmera",
+                                active = false,
+                                onClick = onSwitchCamera
                             )
                         }
                         CallControlButton(
