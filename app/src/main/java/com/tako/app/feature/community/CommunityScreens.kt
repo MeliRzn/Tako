@@ -533,7 +533,7 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
         if (selectedCommunityId.isNotBlank()) {
             val community = communities.firstOrNull { it.id == selectedCommunityId }
             val communityChannels = channels.filter { it.communityId == selectedCommunityId }
-            Column(Modifier.fillMaxSize().background(Color.Black).padding(horizontal = 18.dp)) {
+            Column(Modifier.fillMaxSize().background(Color.Black).padding(horizontal = 16.dp)) {
                 Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = { selectedCommunityId = "" }) { Text("‹", color = Accent, style = MaterialTheme.typography.headlineMedium) }
                     Column(Modifier.weight(1f)) {
@@ -564,11 +564,21 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
             }
         } else {
             Column(Modifier.fillMaxSize().background(Color.Black).padding(horizontal = 18.dp)) {
-                Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Conversas", color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                    TextButton(onClick = { scope.launch { refreshChannels() } }) { Text("↻", style = MaterialTheme.typography.headlineMedium, color = Accent) }
+                Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Conversas", color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                    IconButton(onClick = { scope.launch { refreshChannels() } }, modifier = Modifier.size(42.dp)) {
+                        Text("↻", style = MaterialTheme.typography.titleLarge, color = Accent)
+                    }
                 }
-                OutlinedTextField(value = search, onValueChange = { search = it }, label = { Text("Buscar conversas") }, modifier = Modifier.fillMaxWidth(), singleLine = true, leadingIcon = { Icon(Icons.Filled.ChatBubbleOutline, null) })
+                OutlinedTextField(
+                    value = search,
+                    onValueChange = { search = it },
+                    placeholder = { Text("Pesquisar") },
+                    modifier = Modifier.fillMaxWidth().height(56.dp),
+                    singleLine = true,
+                    shape = RoundedCornerShape(28.dp),
+                    leadingIcon = { Icon(Icons.Filled.ChatBubbleOutline, null) }
+                )
                 if (communities.isNotEmpty()) {
                     Text("SERVIDORES", style = MaterialTheme.typography.labelSmall, color = Color(0xFF8B8B96), fontWeight = FontWeight.Bold, letterSpacing = 1.sp, modifier = Modifier.padding(top = 14.dp, bottom = 7.dp))
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -584,36 +594,36 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
                         }
                     }
                 }
-                Text("MENSAGENS", style = MaterialTheme.typography.labelSmall, color = Color(0xFF8B8B96), fontWeight = FontWeight.Bold, letterSpacing = 1.sp, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
                 if (loading) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Accent) }
                 else {
                     val directChannels = channels.filter {
-                        it.communityId.isBlank() && it.id in conversationChannelIds && it.name.contains(search, true)
+                        it.communityId.isBlank() && it.id in conversationChannelIds &&
+                            (it.name.contains(search, true) || it.lastMessage.contains(search, true))
                     }
                     if (directChannels.isEmpty()) Text("Suas conversas aparecerão aqui.", color = Color(0xFF8D8D97), modifier = Modifier.padding(top = 20.dp))
                     else LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         items(directChannels, key = { it.id }) { channel ->
                             Row(
-                                Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable { selected = channel }
-                                    .padding(horizontal = 8.dp, vertical = 12.dp),
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { selected = channel }
+                                    .padding(horizontal = 4.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 if (channel.peerId.isNotBlank() && channel.memberCount == 2) {
                                     MessageAvatar(api, token, channel.peerId, channel.name)
                                 } else {
-                                    Box(Modifier.size(48.dp).clip(CircleShape).background(Raised), contentAlignment = Alignment.Center) {
+                                    Box(Modifier.size(50.dp).clip(CircleShape).background(Raised), contentAlignment = Alignment.Center) {
                                         if (channel.memberCount > 2) Icon(Icons.Filled.Groups, contentDescription = "Grupo", tint = Accent)
                                         else Text(channel.name.firstOrNull()?.uppercase() ?: "?", color = Color.White, fontWeight = FontWeight.Bold)
                                     }
                                 }
                                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(channel.name.ifBlank { "Conversa" }, color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                        Text(channel.name.ifBlank { "Conversa" }, color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium, maxLines = 1)
                                         if (channel.peerVerified) Text("  ✓", color = Color(0xFF61A8FF), fontWeight = FontWeight.Bold)
                                     }
                                     Text(
                                         channel.lastMessage.ifBlank { if (channel.memberCount > 2) "Grupo" else channel.mood },
-                                        color = Color(0xFF94949E), style = MaterialTheme.typography.bodySmall, maxLines = 1
+                                        color = Color(0xFF94949E), style = MaterialTheme.typography.bodyMedium, maxLines = 1
                                     )
                                 }
                                 if (channel.unreadCount > 0) {
@@ -663,45 +673,87 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
                 IconButton(onClick = { scope.launch { refreshMessages(channel) } }, modifier = Modifier.size(40.dp)) { Text("⌕", color = Color.White, style = MaterialTheme.typography.titleLarge) }
             }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) }
-            LazyColumn(state = messageListState, modifier = Modifier.weight(1f).padding(horizontal = 16.dp), reverseLayout = false, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            LazyColumn(
+                state = messageListState,
+                modifier = Modifier.weight(1f).fillMaxWidth().background(Color(0xFF0D0D13)).padding(horizontal = 12.dp, vertical = 10.dp),
+                reverseLayout = false,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 items(messages, key = { it.id }) { message ->
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-                        MessageAvatar(api, token, message.authorId, message.author)
-                        Column(Modifier.padding(start = 10.dp, top = 2.dp)) {
-                            Text(message.author, color = Color.White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    val outgoing = message.authorId.isNotBlank() && message.authorId == currentUserId
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = if (outgoing) Arrangement.End else Arrangement.Start
+                    ) {
+                        Column(
+                            Modifier.fillMaxWidth(0.86f)
+                                .clip(
+                                    RoundedCornerShape(
+                                        topStart = 16.dp,
+                                        topEnd = 16.dp,
+                                        bottomEnd = if (outgoing) 5.dp else 16.dp,
+                                        bottomStart = if (outgoing) 16.dp else 5.dp
+                                    )
+                                )
+                                .background(if (outgoing) Color(0xFF302B5C) else Color(0xFF1B1B23))
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            if (channel.memberCount > 2 && !outgoing) {
+                                Text(message.author, color = Color(0xFFB6B0FF), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                            }
                             if (message.voiceDurationMs > 0 && message.attachment.isNotBlank()) {
                                 VoiceMessagePlayer(api, token, message.attachment, message.id, message.voiceDurationMs)
                             } else if (message.attachment.isNotBlank()) {
                                 AttachmentMessage(api, token, message.attachment, message.id)
                             } else {
-                                Text(message.text.ifBlank { "[conteúdo]" }, color = Color(0xFFE1E1E7), style = MaterialTheme.typography.bodyLarge)
+                                Text(message.text.ifBlank { "[conteúdo]" }, color = Color(0xFFF0F0F4), style = MaterialTheme.typography.bodyLarge)
                             }
                         }
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(42.dp).clip(CircleShape).background(Raised).clickable { attachmentPicker.launch(arrayOf("*/*")) }, contentAlignment = Alignment.Center) {
+            Row(
+                Modifier.fillMaxWidth().background(Panel).padding(horizontal = 10.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = { attachmentPicker.launch(arrayOf("*/*")) }, modifier = Modifier.size(42.dp)) {
                     Icon(Icons.Filled.Add, "Anexar arquivo", tint = Color(0xFFB3B3BD))
                 }
-                Box(
-                    Modifier.size(42.dp).clip(CircleShape).background(if (isRecording) Color(0xFFB8324A) else Raised)
-                        .clickable {
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it.take(4000) },
+                    placeholder = { Text("Mensagem") },
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(26.dp),
+                    singleLine = true
+                )
+                if (draft.isBlank()) {
+                    IconButton(
+                        onClick = {
                             if (isRecording) finishVoiceRecording(channel)
                             else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) beginVoiceRecording()
                             else audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                         },
-                    contentAlignment = Alignment.Center
-                ) { Icon(if (isRecording) Icons.Filled.Stop else Icons.Filled.Mic, if (isRecording) "Parar gravação" else "Gravar áudio", tint = Color.White) }
-                OutlinedTextField(value = draft, onValueChange = { draft = it.take(4000) }, placeholder = { Text("Mensagem") }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(24.dp), singleLine = false)
-                TextButton(onClick = {
-                    val text = draft.trim()
-                    if (text.isNotEmpty()) scope.launch {
-                        runCatching { api.sendMessage(token, channel.id, text) }
-                            .onSuccess { draft = ""; refreshMessages(channel); error = null }
-                            .onFailure { error = it.message ?: "Falha ao enviar mensagem." }
+                        modifier = Modifier.size(42.dp)
+                    ) {
+                        Icon(if (isRecording) Icons.Filled.Stop else Icons.Filled.Mic, if (isRecording) "Parar gravação" else "Gravar áudio", tint = if (isRecording) Color(0xFFFF7185) else Accent)
                     }
-                }, enabled = draft.isNotBlank()) { Text("Enviar", color = Accent) }
+                } else {
+                    IconButton(
+                        onClick = {
+                            val text = draft.trim()
+                            if (text.isNotEmpty()) scope.launch {
+                                runCatching { api.sendMessage(token, channel.id, text) }
+                                    .onSuccess { draft = ""; refreshMessages(channel); error = null }
+                                    .onFailure { error = it.message ?: "Falha ao enviar mensagem." }
+                            }
+                        },
+                        enabled = draft.isNotBlank(),
+                        modifier = Modifier.size(42.dp)
+                    ) { Icon(Icons.Filled.Send, "Enviar mensagem", tint = Accent) }
+                }
             }
         }
     }
