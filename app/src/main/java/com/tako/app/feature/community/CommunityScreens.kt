@@ -985,7 +985,11 @@ private fun CallVideoSurface(room: Room, track: VideoTrack, modifier: Modifier =
     AndroidView(
         modifier = modifier,
         factory = { viewContext ->
-            TextureViewRenderer(viewContext).apply { room.initVideoRenderer(this); setMirror(mirror) }
+            TextureViewRenderer(viewContext).apply {
+                room.initVideoRenderer(this)
+                setScalingType(livekit.org.webrtc.RendererCommon.ScalingType.SCALE_ASPECT_FILL)
+                setMirror(mirror)
+            }
         },
         update = { renderer ->
             if (attachedTrack !== track) {
