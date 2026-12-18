@@ -53,10 +53,16 @@ class CallForegroundService : Service() {
             .setContentIntent(openApp)
             .build()
 
-        val serviceTypes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or
-                (if (video) ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA else 0)
-        } else 0
+        val serviceTypes = when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ->
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK or
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or
+                    (if (video) ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA else 0)
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ->
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK or
+                    (if (video) ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA else 0)
+            else -> 0
+        }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, serviceTypes)
