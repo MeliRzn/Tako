@@ -351,10 +351,8 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
     val speakerEnabled by callSession.speakerEnabled.collectAsState()
     androidx.compose.runtime.DisposableEffect(callSession) {
         onDispose {
-            scope.launch {
-                runCatching { callSession.disconnect() }
-                CallForegroundService.stop(context)
-            }
+            CallForegroundService.stop(context)
+            scope.launch { runCatching { callSession.disconnect() } }
         }
     }
     androidx.compose.runtime.DisposableEffect(incomingCall?.optString("id")) {
@@ -679,7 +677,6 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
                         }
                     }, modifier = Modifier.size(40.dp)) { Icon(Icons.Filled.Videocam, contentDescription = "Videochamada", tint = Accent, modifier = Modifier.size(21.dp)) }
                 }
-                IconButton(onClick = { scope.launch { refreshMessages(channel) } }, modifier = Modifier.size(40.dp)) { Text("⌕", color = Color.White, style = MaterialTheme.typography.titleLarge) }
             }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) }
             LazyColumn(
@@ -921,14 +918,14 @@ private fun CallScreenOverlay(
                         )
                         CallControlButton(
                             icon = if (speakerEnabled) Icons.Filled.VolumeUp else Icons.Filled.VolumeDown,
-                            label = if (speakerEnabled) "Viva-voz" else "Som",
+                            label = if (speakerEnabled) "Viva-voz" else "Alto-falante",
                             active = speakerEnabled,
                             onClick = onToggleSpeaker
                         )
                         if (videoCall) {
                             CallControlButton(
                                 icon = if (cameraEnabled) Icons.Filled.Videocam else Icons.Filled.VideocamOff,
-                                label = if (cameraEnabled) "Câmera" else "Câmera",
+                                label = if (cameraEnabled) "Desligar cam" else "Ligar cam",
                                 active = !cameraEnabled,
                                 onClick = onToggleCamera
                             )
