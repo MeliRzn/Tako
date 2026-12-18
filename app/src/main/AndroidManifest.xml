@@ -4,6 +4,9 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
     <application
         android:name=".TakoApplication"
         android:allowBackup="false"
@@ -22,6 +25,10 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/tako_file_paths" />
         </provider>
+        <service
+            android:name=".feature.community.CallForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="microphone|camera" />
         <service
             android:name=".TakoMessagingService"
             android:exported="false">
