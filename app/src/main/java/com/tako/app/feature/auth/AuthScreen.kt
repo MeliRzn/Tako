@@ -46,10 +46,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tako.app.R
 
-private val TakoViolet = Color(0xFFBDA2FF)
-private val CardBlack = Color(0xFF0D0D10)
-private val FieldBlack = Color(0xFF151519)
-private val Hairline = Color(0xFF29292F)
+private val TakoGreen = Color(0xFF35C779)
+private val CardBlack = Color(0xFF101815)
+private val FieldBlack = Color(0xFF17231C)
+private val Hairline = Color(0xFF26392D)
 
 @Composable
 fun AuthScreen(
@@ -208,9 +208,9 @@ fun AuthScreen(
                         modifier = Modifier.fillMaxWidth().height(56.dp),
                         shape = RoundedCornerShape(18.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = TakoViolet,
-                            contentColor = Color(0xFF160D28),
-                            disabledContainerColor = Color(0xFF4D465A),
+                            containerColor = TakoGreen,
+                            contentColor = Color(0xFF082013),
+                            disabledContainerColor = Color(0xFF355642),
                             disabledContentColor = Color(0xFFC8C1D3)
                         )
                     ) {
@@ -220,7 +220,7 @@ fun AuthScreen(
 
                     if (state.verificationEmail != null) {
                         TextButton(onClick = { onResendCode(verificationAddress) }, modifier = Modifier.fillMaxWidth(), enabled = !state.isSubmitting && verificationAddress.isNotBlank()) {
-                            Text("Reenviar código", color = TakoViolet, fontWeight = FontWeight.SemiBold)
+                            Text("Reenviar código", color = TakoGreen, fontWeight = FontWeight.SemiBold)
                         }
                         TextButton(onClick = { registering = false; verificationCode = "" }, modifier = Modifier.fillMaxWidth()) {
                             Text("Voltar para entrar", color = Color(0xFF9B9BA5))
@@ -229,7 +229,7 @@ fun AuthScreen(
                         TextButton(onClick = { registering = !registering }, modifier = Modifier.fillMaxWidth()) {
                             Text(
                                 if (registering) "Já tem conta?  Entrar" else "Ainda não tem conta?  Cadastre-se",
-                                color = TakoViolet,
+                                color = TakoGreen,
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
@@ -272,11 +272,11 @@ private fun AuthField(
             unfocusedTextColor = Color(0xFFE4E4E9),
             focusedContainerColor = FieldBlack,
             unfocusedContainerColor = FieldBlack,
-            focusedBorderColor = TakoViolet,
+            focusedBorderColor = TakoGreen,
             unfocusedBorderColor = Hairline,
-            focusedLabelColor = TakoViolet,
+            focusedLabelColor = TakoGreen,
             unfocusedLabelColor = Color(0xFF8E8E98),
-            cursorColor = TakoViolet
+            cursorColor = TakoGreen
         )
     )
 }
