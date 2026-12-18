@@ -660,7 +660,7 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
                         Text(channel.name, color = Color.White, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium, maxLines = 1)
                         if (channel.peerVerified) Text("  ✓", color = Color(0xFF61A8FF), fontWeight = FontWeight.Bold)
                     }
-                    Text(if (channel.communityId.isNotBlank()) "Canal · ${channel.mood}" else if (channel.memberCount > 2) "Grupo" else "online", color = Color(0xFF8E8E99), style = MaterialTheme.typography.labelSmall)
+                    Text(if (channel.communityId.isNotBlank()) "Canal · ${channel.mood}" else if (channel.memberCount > 2) "Grupo" else "Conversa privada", color = Color(0xFF8E8E99), style = MaterialTheme.typography.labelSmall)
                 }
                 if (channel.communityId.isBlank()) {
                     IconButton(onClick = {
@@ -861,7 +861,8 @@ private fun CallScreenOverlay(
                         Modifier.align(Alignment.TopEnd).padding(top = 54.dp, end = 16.dp)
                             .size(width = 112.dp, height = 158.dp)
                             .clip(RoundedCornerShape(16.dp))
-                            .border(1.dp, Color.White.copy(alpha = 0.65f), RoundedCornerShape(16.dp))
+                            .border(1.dp, Color.White.copy(alpha = 0.65f), RoundedCornerShape(16.dp)),
+                        mirror = true
                     )
                 }
                 Text(
@@ -893,7 +894,7 @@ private fun CallScreenOverlay(
                         color = Color(0xFFB8B8C5), style = MaterialTheme.typography.titleMedium
                     )
                     if (videoCall && connected && localVideo != null && room != null) {
-                        CallVideoSurface(room, localVideo, Modifier.width(180.dp).height(240.dp).clip(RoundedCornerShape(18.dp)))
+                        CallVideoSurface(room, localVideo, Modifier.width(180.dp).height(240.dp).clip(RoundedCornerShape(18.dp)), mirror = true)
                     }
                 }
             }
@@ -981,12 +982,12 @@ private fun CallControlButton(
 }
 
 @Composable
-private fun CallVideoSurface(room: Room, track: VideoTrack, modifier: Modifier = Modifier) {
+private fun CallVideoSurface(room: Room, track: VideoTrack, modifier: Modifier = Modifier, mirror: Boolean = false) {
     var attachedTrack by remember { mutableStateOf<VideoTrack?>(null) }
     AndroidView(
         modifier = modifier,
         factory = { viewContext ->
-            TextureViewRenderer(viewContext).apply { room.initVideoRenderer(this) }
+            TextureViewRenderer(viewContext).apply { room.initVideoRenderer(this); setMirror(mirror) }
         },
         update = { renderer ->
             if (attachedTrack !== track) {
