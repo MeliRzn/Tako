@@ -56,7 +56,12 @@ class CommunityApi(private val auth: AuthApi) : AutoCloseable {
     }
 
     suspend fun channels(token: String): List<ChannelItem> = JSONArray(request("GET", "/v1/channels", token)).items { item ->
-        ChannelItem(item.optString("id"), item.optString("name"), item.optString("mood"), item.optString("community"))
+        val communityId = when (val community = item.opt("community")) {
+            is JSONObject -> community.optString("id")
+            is String -> community.ifBlank { item.optString("community_id") }
+            else -> item.optString("community_id").ifBlank { item.optString("communityId") }
+        }
+        ChannelItem(item.optString("id"), item.optString("name"), item.optString("mood"), communityId)
     }
 
     suspend fun conversationDetails(token: String, currentUserId: String): List<ConversationSummary> =

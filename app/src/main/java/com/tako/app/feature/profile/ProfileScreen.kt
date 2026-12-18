@@ -56,6 +56,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tako.app.R
 import com.tako.app.data.remote.AuthUser
@@ -83,6 +84,8 @@ fun ProfileScreen(
     var bannerImage by remember(user.id) { mutableStateOf<ImageBitmap?>(null) }
     var verified by remember(user.id) { mutableStateOf(false) }
     var founder by remember(user.id) { mutableStateOf(false) }
+    var verifiedBadge by remember(user.id) { mutableStateOf<ImageBitmap?>(null) }
+    var founderBadge by remember(user.id) { mutableStateOf<ImageBitmap?>(null) }
     var showEdit by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
@@ -125,17 +128,30 @@ fun ProfileScreen(
         }
     }
 
+    suspend fun loadBadge(kind: String): ImageBitmap? = runCatching {
+        val bytes = api.badgeImage(token, kind)
+        withContext(Dispatchers.IO) {
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+        }
+    }.getOrNull()
+
     LaunchedEffect(token, user.id) {
+        var profileVerified = false
+        var profileFounder = false
         runCatching { api.getJson("/v1/me", token) as? JSONObject }
             .onSuccess { profile ->
                 profile?.let {
                     displayName = it.optString("name", user.name)
                     bio = it.optString("bio")
                     status = it.optString("status")
-                    verified = it.optBoolean("verified", false)
-                    founder = it.optBoolean("founder", false)
+                    profileVerified = it.optBoolean("verified", it.optBoolean("email_verified", false))
+                    profileFounder = it.optBoolean("founder", false)
+                    verified = profileVerified
+                    founder = profileFounder
                 }
             }
+        verifiedBadge = if (profileVerified) loadBadge("verified") else null
+        founderBadge = if (profileFounder) loadBadge("founder") else null
         runCatching {
             val bytes = api.userImage(token, user.id, "avatar")
             avatarImage = withContext(Dispatchers.IO) {
@@ -226,21 +242,52 @@ fun ProfileScreen(
                             displayName,
                             color = TakoColors.TextPrimary,
                             style = MaterialTheme.typography.headlineSmall,
-                            maxLines = 1
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
                         if (verified) {
                             Spacer(Modifier.width(6.dp))
-                            Icon(Icons.Filled.CheckCircle, contentDescription = "Conta verificada", tint = TakoColors.Blue, modifier = Modifier.size(19.dp))
+                            if (verifiedBadge != null) {
+                                Image(
+                                    bitmap = verifiedBadge!!,
+                                    contentDescription = "Selo de conta verificada",
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.size(23.dp)
+                                )
+                            } else {
+                                Icon(
+                                    Icons.Filled.CheckCircle,
+                                    contentDescription = "Conta verificada",
+                                    tint = TakoColors.Blue,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
                         }
                     }
                     Text("@${user.username}", color = TakoColors.TextSecondary, style = MaterialTheme.typography.bodyMedium)
                     if (founder) {
-                        Text(
-                            "FUNDADOR",
-                            color = TakoColors.Peach,
-                            style = MaterialTheme.typography.labelSmall,
-                            modifier = Modifier.padding(top = 5.dp)
-                        )
+                        Row(
+                            Modifier.padding(top = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (founderBadge != null) {
+                                Image(
+                                    bitmap = founderBadge!!,
+                                    contentDescription = "Selo de fundador",
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                            } else {
+                                Text("✦", color = TakoColors.Peach, style = MaterialTheme.typography.labelSmall)
+                            }
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                "FUNDADOR",
+                                color = TakoColors.Peach,
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        }
                     }
                 }
             }

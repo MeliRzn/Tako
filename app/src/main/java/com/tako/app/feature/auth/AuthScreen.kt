@@ -1,5 +1,6 @@
 package com.tako.app.feature.auth
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -21,7 +22,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -35,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -93,14 +94,14 @@ fun AuthScreen(
             verticalArrangement = Arrangement.Center
         ) {
             Box(
-                Modifier.size(72.dp).border(1.dp, TakoColors.Lavender.copy(alpha = 0.35f), RoundedCornerShape(23.dp)),
+                Modifier.size(112.dp).border(1.dp, TakoColors.Lavender.copy(alpha = 0.35f), RoundedCornerShape(34.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    painter = painterResource(R.drawable.tako_logo),
-                    contentDescription = "TAKO",
-                    tint = TakoColors.Lavender,
-                    modifier = Modifier.size(43.dp)
+                Image(
+                    painter = painterResource(R.drawable.tako_mascot),
+                    contentDescription = "Mascote TAKO",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(96.dp)
                 )
             }
             Spacer(Modifier.height(14.dp))

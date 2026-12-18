@@ -34,6 +34,8 @@ import com.tako.app.data.remote.CommunityApi
 import com.tako.app.data.remote.CommunityItem
 import com.tako.app.ui.theme.TakoColors
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -90,39 +92,48 @@ fun ConversationsScreen(
     suspend fun refreshChannels(initial: Boolean = false) {
         if (initial) loading = true else refreshing = true
         runCatching {
-            val allChannels = api.channels(token)
-            val communityList = if (mode == ChatDirectoryMode.GROUPS) api.communities(token) else emptyList()
-            val conversations = runCatching { api.conversationDetails(token, currentUserId) }.getOrDefault(emptyList())
-            val conversationByChannel = conversations.associateBy { it.channelId }
-            val directOrder = conversations.withIndex().associate { it.value.channelId to it.index }
-            conversationChannelIds = conversations.map { it.channelId }.toSet()
-            channels = allChannels.map { channel ->
-                val preview = conversationByChannel[channel.id]
-                val peer = preview?.peer
-                if (channel.communityId.isBlank() && preview != null) {
-                    channel.copy(
-                        name = if (preview.memberCount > 2) channel.name.ifBlank { "Grupo" } else peer?.name ?: channel.name,
-                        mood = preview.lastMessage.ifBlank { channel.mood },
-                        peerId = if (preview.memberCount == 2) peer?.id.orEmpty() else "",
-                        peerVerified = peer?.verified ?: false,
-                        memberCount = preview.memberCount,
-                        lastMessage = preview.lastMessage,
-                        unreadCount = preview.unread
-                    )
-                } else channel
-            }.sortedWith(
-                compareBy<ChannelItem> { if (it.communityId.isBlank()) 0 else 1 }
-                    .thenBy { directOrder[it.id] ?: Int.MAX_VALUE }
-                    .thenBy { it.name.lowercase() }
-            )
-            communities = communityList
-            selected?.let { current ->
-                selected = channels.firstOrNull { it.id == current.id } ?: current
-            }
-            if (!initialChannelConsumed && !initialChannelId.isNullOrBlank()) {
-                channels.firstOrNull { it.id == initialChannelId }?.let {
-                    initialChannelConsumed = true
-                    selected = it
+            coroutineScope {
+                val channelsRequest = async { api.channels(token) }
+                val communitiesRequest = if (mode == ChatDirectoryMode.GROUPS) {
+                    async { runCatching { api.communities(token) }.getOrDefault(emptyList()) }
+                } else null
+                val conversationsRequest = async {
+                    runCatching { api.conversationDetails(token, currentUserId) }.getOrDefault(emptyList())
+                }
+                val allChannels = channelsRequest.await()
+                val communityList = communitiesRequest?.await().orEmpty()
+                val conversations = conversationsRequest.await()
+                val conversationByChannel = conversations.associateBy { it.channelId }
+                val directOrder = conversations.withIndex().associate { it.value.channelId to it.index }
+                conversationChannelIds = conversations.map { it.channelId }.toSet()
+                channels = allChannels.map { channel ->
+                    val preview = conversationByChannel[channel.id]
+                    val peer = preview?.peer
+                    if (channel.communityId.isBlank() && preview != null) {
+                        channel.copy(
+                            name = if (preview.memberCount > 2) channel.name.ifBlank { "Grupo" } else peer?.name ?: channel.name,
+                            mood = preview.lastMessage.ifBlank { channel.mood },
+                            peerId = if (preview.memberCount == 2) peer?.id.orEmpty() else "",
+                            peerVerified = peer?.verified ?: false,
+                            memberCount = preview.memberCount,
+                            lastMessage = preview.lastMessage,
+                            unreadCount = preview.unread
+                        )
+                    } else channel
+                }.sortedWith(
+                    compareBy<ChannelItem> { if (it.communityId.isBlank()) 0 else 1 }
+                        .thenBy { directOrder[it.id] ?: Int.MAX_VALUE }
+                        .thenBy { it.name.lowercase() }
+                )
+                communities = communityList
+                selected?.let { current ->
+                    selected = channels.firstOrNull { it.id == current.id } ?: current
+                }
+                if (!initialChannelConsumed && !initialChannelId.isNullOrBlank()) {
+                    channels.firstOrNull { it.id == initialChannelId }?.let {
+                        initialChannelConsumed = true
+                        selected = it
+                    }
                 }
             }
         }.onSuccess {

@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -185,8 +184,10 @@ fun GroupsDirectory(
         )
     } else {
         val groupChannels = channels.filter { channel ->
-            (channel.communityId.isNotBlank() || channel.memberCount > 2) &&
-                (conversationChannelIds.isEmpty() || channel.communityId.isNotBlank() || channel.id in conversationChannelIds) &&
+            // Server channels stay inside CommunityChannels. Only independent
+            // multi-person conversations belong in this directory section.
+            channel.communityId.isBlank() && channel.memberCount > 2 &&
+                (conversationChannelIds.isEmpty() || channel.id in conversationChannelIds) &&
                 (search.isBlank() || channel.name.contains(search, true) || channel.lastMessage.contains(search, true))
         }
         val visibleCommunities = communities.filter {
@@ -647,7 +648,9 @@ fun ChatConversation(
 ) {
     var showAttachmentMenu by remember(channel.id) { mutableStateOf(false) }
     BackHandler(onBack = onBack)
-    Column(Modifier.fillMaxSize().imePadding().background(TakoColors.Background)) {
+    // The activity uses adjustResize. Adding imePadding here as well would
+    // subtract the keyboard twice on devices that already resize the window.
+    Column(Modifier.fillMaxSize().background(TakoColors.Background)) {
         ChatHeader(api, token, channel, onBack, onVoiceCall, onVideoCall)
         errorMessage?.let {
             ErrorBanner(it, onDismissError, Modifier.padding(horizontal = 12.dp, vertical = 5.dp))
@@ -1041,7 +1044,11 @@ private fun VoiceMessagePlayer(
         }
     }
 
-    Column(Modifier.fillMaxWidth()) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+            .background(if (outgoing) Color.White.copy(alpha = 0.10f) else TakoColors.SurfaceSoft)
+            .padding(10.dp)
+    ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             IconButton(
                 onClick = {
@@ -1113,20 +1120,22 @@ private fun VoiceMessagePlayer(
                         }
                     }
                 },
-                modifier = Modifier.size(40.dp)
+                modifier = Modifier.size(44.dp).clip(CircleShape).background(
+                    if (outgoing) Color.White.copy(alpha = 0.16f) else TakoColors.LavenderContainer
+                )
             ) {
                 if (loading) CircularProgressIndicator(Modifier.size(20.dp), color = foreground, strokeWidth = 2.dp)
                 else Icon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, contentDescription = if (playing) "Pausar áudio" else "Reproduzir áudio", tint = foreground, modifier = Modifier.size(27.dp))
             }
             Column(Modifier.weight(1f)) {
-                Row(Modifier.fillMaxWidth().height(28.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().height(34.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
                     bars.forEachIndexed { index, height ->
                         val played = index.toFloat() / bars.size <= positionMs.toFloat() / totalMs.coerceAtLeast(1)
                         Box(Modifier.weight(1f).height(height.dp).clip(RoundedCornerShape(2.dp)).background(if (played) foreground else secondary.copy(alpha = 0.45f)))
                     }
                 }
                 Text(
-                    "${positionMs / 60000}:${((positionMs / 1000) % 60).toString().padStart(2, '0')} / ${totalMs / 60000}:${((totalMs / 1000) % 60).toString().padStart(2, '0')}",
+                    "Áudio  ·  ${positionMs / 60000}:${((positionMs / 1000) % 60).toString().padStart(2, '0')} / ${totalMs / 60000}:${((totalMs / 1000) % 60).toString().padStart(2, '0')}",
                     color = secondary,
                     style = MaterialTheme.typography.labelSmall
                 )
