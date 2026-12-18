@@ -48,7 +48,7 @@ jobs:
           gradle --no-daemon --stacktrace :app:assembleDebug 2>&1 | tee gradle-build.log
           result=${PIPESTATUS[0]}
           if [ "$result" -ne 0 ]; then
-            diagnostics=$(grep -E '(^FAILURE:|^\* What went wrong:|^Execution failed|^e: |error:|Caused by:|OutOfMemoryError|No space left|Could not)' gradle-build.log | tail -n 12 || true)
+            diagnostics=$(grep -E '(^FAILURE:|^\* What went wrong:|^Execution failed|^e: |error:|Caused by:|OutOfMemoryError|No space left|Could not)' gradle-build.log | head -n 80 || true)
             if [ -z "$diagnostics" ]; then
               diagnostics=$(tail -n 12 gradle-build.log)
             fi
