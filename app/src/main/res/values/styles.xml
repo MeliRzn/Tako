@@ -1,11 +1,11 @@
 <resources>
-    <style name="Theme.Tako" parent="android:style/Theme.Material.Light.NoActionBar">
+    <style name="Theme.Tako" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:fontFamily">sans</item>
-        <item name="android:colorAccent">#6C5CE7</item>
+        <item name="android:colorAccent">#C9B8F2</item>
         <item name="android:windowLightStatusBar">false</item>
-        <item name="android:statusBarColor">#000000</item>
-        <item name="android:navigationBarColor">#000000</item>
-        <item name="android:windowBackground">#000000</item>
+        <item name="android:statusBarColor">#121118</item>
+        <item name="android:navigationBarColor">#121118</item>
+        <item name="android:windowBackground">#121118</item>
         <item name="android:windowLightNavigationBar">false</item>
     </style>
 </resources>

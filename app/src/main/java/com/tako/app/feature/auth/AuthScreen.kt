@@ -1,6 +1,5 @@
 package com.tako.app.feature.auth
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -22,6 +21,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -34,22 +34,18 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tako.app.R
-
-private val TakoViolet = Color(0xFFBDA2FF)
-private val CardBlack = Color(0xFF0D0D10)
-private val FieldBlack = Color(0xFF151519)
-private val Hairline = Color(0xFF29292F)
+import com.tako.app.ui.theme.TakoColors
 
 @Composable
 fun AuthScreen(
@@ -67,8 +63,12 @@ fun AuthScreen(
     var password by rememberSaveable { mutableStateOf("") }
     var verificationCode by rememberSaveable { mutableStateOf("") }
     var verificationAddress by rememberSaveable { mutableStateOf("") }
+
     LaunchedEffect(state.verificationEmail) {
-        state.verificationEmail?.let { verificationAddress = it; verificationCode = "" }
+        state.verificationEmail?.let {
+            verificationAddress = it
+            verificationCode = ""
+        }
     }
     LaunchedEffect(state.loginIdentifier) {
         state.loginIdentifier?.let {
@@ -79,47 +79,54 @@ fun AuthScreen(
     }
 
     Box(
-        modifier = Modifier.fillMaxSize().background(Color.Black),
+        modifier = Modifier.fillMaxSize().background(
+            Brush.verticalGradient(listOf(TakoColors.BackgroundDeep, TakoColors.Background, TakoColors.LavenderContainer.copy(alpha = 0.28f)))
+        ),
         contentAlignment = Alignment.Center
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 28.dp),
+                .padding(horizontal = 22.dp, vertical = 26.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Image(
-                painter = painterResource(R.drawable.tako_mascot),
-                contentDescription = "Mascote TAKO",
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.size(112.dp)
-            )
-            Spacer(Modifier.height(8.dp))
+            Box(
+                Modifier.size(72.dp).border(1.dp, TakoColors.Lavender.copy(alpha = 0.35f), RoundedCornerShape(23.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.tako_logo),
+                    contentDescription = "TAKO",
+                    tint = TakoColors.Lavender,
+                    modifier = Modifier.size(43.dp)
+                )
+            }
+            Spacer(Modifier.height(14.dp))
             Text(
                 "TAKO",
-                color = Color.White,
-                fontSize = 29.sp,
-                lineHeight = 34.sp,
-                fontWeight = FontWeight.Black,
-                letterSpacing = 5.sp
+                color = TakoColors.TextPrimary,
+                fontSize = 30.sp,
+                lineHeight = 36.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 4.sp
             )
             Spacer(Modifier.height(5.dp))
             Text(
-                "SUA COMUNIDADE. SUA CONVERSA.",
-                color = Color(0xFF85858F),
+                "Suas pessoas, do seu jeito",
+                color = TakoColors.TextSecondary,
                 style = MaterialTheme.typography.labelSmall,
-                letterSpacing = 1.4.sp,
+                letterSpacing = 0.8.sp,
                 textAlign = TextAlign.Center
             )
-            Spacer(Modifier.height(26.dp))
+            Spacer(Modifier.height(25.dp))
 
             Card(
                 modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth()
-                    .border(1.dp, Hairline, RoundedCornerShape(30.dp)),
-                shape = RoundedCornerShape(30.dp),
-                colors = CardDefaults.cardColors(containerColor = CardBlack)
+                    .border(1.dp, TakoColors.Outline, RoundedCornerShape(28.dp)),
+                shape = RoundedCornerShape(28.dp),
+                colors = CardDefaults.cardColors(containerColor = TakoColors.Surface.copy(alpha = 0.96f))
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 24.dp),
@@ -128,16 +135,15 @@ fun AuthScreen(
                     Text(
                         when {
                             state.verificationEmail != null -> "Confirme seu e-mail"
-                            registering -> "Criar conta"
-                            else -> "Boas-vindas de volta"
+                            registering -> "Crie seu espaço"
+                            else -> "Que bom ter você aqui"
                         },
-                        color = Color.White,
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold
+                        color = TakoColors.TextPrimary,
+                        style = MaterialTheme.typography.headlineSmall
                     )
                     Text(
-                        state.notice ?: if (registering) "Preencha seus dados para entrar no TAKO." else "Entre para continuar suas conversas.",
-                        color = Color(0xFF9B9BA5),
+                        state.notice ?: if (registering) "Preencha seus dados para começar no TAKO." else "Entre para continuar suas conversas.",
+                        color = TakoColors.TextSecondary,
                         style = MaterialTheme.typography.bodyMedium
                     )
 
@@ -153,7 +159,7 @@ fun AuthScreen(
                         } else {
                             Text(
                                 verificationAddress,
-                                color = Color.White,
+                                color = TakoColors.TextPrimary,
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.SemiBold
                             )
@@ -170,8 +176,11 @@ fun AuthScreen(
                             AuthField(name, { name = it.take(32) }, "Nome de exibição", imeAction = ImeAction.Next)
                             AuthField(email, { email = it.take(254) }, "E-mail", keyboardType = KeyboardType.Email, imeAction = ImeAction.Next)
                             AuthField(
-                                username, { username = it.take(24) }, "Nome de usuário",
-                                supporting = "3–24 caracteres: letras, números e _", imeAction = ImeAction.Next
+                                username,
+                                { username = it.take(24) },
+                                "Nome de usuário",
+                                supporting = "3–24 caracteres: letras, números e _",
+                                imeAction = ImeAction.Next
                             )
                         } else {
                             AuthField(identifier, { identifier = it.take(254) }, "E-mail ou nome de usuário", imeAction = ImeAction.Next)
@@ -188,12 +197,12 @@ fun AuthScreen(
                     }
 
                     state.error?.let { message ->
-                        Card(
-                            shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFF321A20))
-                        ) {
-                            Text(message, Modifier.fillMaxWidth().padding(14.dp), color = Color(0xFFFFC7CE), style = MaterialTheme.typography.bodySmall)
-                        }
+                        Text(
+                            message,
+                            Modifier.fillMaxWidth().background(TakoColors.ErrorContainer, RoundedCornerShape(14.dp)).padding(13.dp),
+                            color = TakoColors.Error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
                     }
 
                     Button(
@@ -205,31 +214,34 @@ fun AuthScreen(
                             }
                         },
                         enabled = !state.isSubmitting && !state.isLoading && if (state.verificationEmail != null) verificationCode.isNotBlank() else formReady(registering, name, username, email, identifier, password),
-                        modifier = Modifier.fillMaxWidth().height(56.dp),
-                        shape = RoundedCornerShape(18.dp),
+                        modifier = Modifier.fillMaxWidth().height(54.dp),
+                        shape = RoundedCornerShape(17.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = TakoViolet,
-                            contentColor = Color(0xFF160D28),
-                            disabledContainerColor = Color(0xFF4D465A),
-                            disabledContentColor = Color(0xFFC8C1D3)
+                            containerColor = TakoColors.Lavender,
+                            contentColor = TakoColors.OnLavender,
+                            disabledContainerColor = TakoColors.LavenderContainer,
+                            disabledContentColor = TakoColors.TextMuted
                         )
                     ) {
-                        if (state.isSubmitting) CircularProgressIndicator(Modifier.size(21.dp), strokeWidth = 2.dp)
-                        else Text(if (state.verificationEmail != null) "Confirmar e-mail" else if (registering) "Criar minha conta" else "Entrar", fontWeight = FontWeight.Bold)
+                        if (state.isSubmitting) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = TakoColors.OnLavender)
+                        else Text(
+                            if (state.verificationEmail != null) "Confirmar e-mail" else if (registering) "Criar minha conta" else "Entrar",
+                            fontWeight = FontWeight.Bold
+                        )
                     }
 
                     if (state.verificationEmail != null) {
                         TextButton(onClick = { onResendCode(verificationAddress) }, modifier = Modifier.fillMaxWidth(), enabled = !state.isSubmitting && verificationAddress.isNotBlank()) {
-                            Text("Reenviar código", color = TakoViolet, fontWeight = FontWeight.SemiBold)
+                            Text("Reenviar código", color = TakoColors.Lavender, fontWeight = FontWeight.SemiBold)
                         }
                         TextButton(onClick = { registering = false; verificationCode = "" }, modifier = Modifier.fillMaxWidth()) {
-                            Text("Voltar para entrar", color = Color(0xFF9B9BA5))
+                            Text("Voltar para entrar", color = TakoColors.TextSecondary)
                         }
                     } else {
                         TextButton(onClick = { registering = !registering }, modifier = Modifier.fillMaxWidth()) {
                             Text(
                                 if (registering) "Já tem conta?  Entrar" else "Ainda não tem conta?  Cadastre-se",
-                                color = TakoViolet,
+                                color = TakoColors.Lavender,
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
@@ -238,8 +250,8 @@ fun AuthScreen(
             }
             Spacer(Modifier.height(18.dp))
             Text(
-                "Conexão protegida · Seus dados ficam seguros",
-                color = Color(0xFF666670),
+                "Conexão protegida  ·  seus dados ficam seguros",
+                color = TakoColors.TextMuted,
                 style = MaterialTheme.typography.labelSmall,
                 textAlign = TextAlign.Center
             )
@@ -264,19 +276,19 @@ private fun AuthField(
         supportingText = supporting?.let { hint -> ({ Text(hint) }) },
         modifier = Modifier.fillMaxWidth(),
         singleLine = true,
-        shape = RoundedCornerShape(17.dp),
-        visualTransformation = if (password) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+        shape = RoundedCornerShape(16.dp),
+        visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = imeAction),
         colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-            focusedTextColor = Color.White,
-            unfocusedTextColor = Color(0xFFE4E4E9),
-            focusedContainerColor = FieldBlack,
-            unfocusedContainerColor = FieldBlack,
-            focusedBorderColor = TakoViolet,
-            unfocusedBorderColor = Hairline,
-            focusedLabelColor = TakoViolet,
-            unfocusedLabelColor = Color(0xFF8E8E98),
-            cursorColor = TakoViolet
+            focusedTextColor = TakoColors.TextPrimary,
+            unfocusedTextColor = TakoColors.TextPrimary,
+            focusedContainerColor = TakoColors.BackgroundDeep,
+            unfocusedContainerColor = TakoColors.BackgroundDeep,
+            focusedBorderColor = TakoColors.Lavender,
+            unfocusedBorderColor = TakoColors.Outline,
+            focusedLabelColor = TakoColors.Lavender,
+            unfocusedLabelColor = TakoColors.TextMuted,
+            cursorColor = TakoColors.Lavender
         )
     )
 }

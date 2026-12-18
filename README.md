@@ -4,15 +4,16 @@ TAKO é um aplicativo Android nativo (Kotlin/Jetpack Compose) conectado a APIs i
 
 ## O que está implementado
 
-- App Android nativo, tema escuro profundo e mascote TAKO.
+- App Android nativo com tema escuro pastel, ícones vetoriais próprios e navegação unificada.
+- Navegação separada para **Contatos**, **Grupos & servidores** e **Perfil**, com chat nativo em tela cheia.
 - Cadastro e login nativos alinhados ao contrato documentado na branch `arena/59dc2469-tako` (`/v1/register`, `/v1/login`, `/v1/refresh`, `/v1/session`, `/v1/me`).
-- Tela Comunidades consulta/cria comunidades por `/v1/communities`; Conversas lista `/v1/channels`, carrega mensagens e envia mensagens usando as rotas documentadas.
+- Contatos e grupos consultam `/v1/channels` e `/v1/conversations`; a lista de servidores consulta/cria comunidades por `/v1/communities`; o chat carrega mensagens e envia mensagens, anexos, áudio e chamadas usando as rotas documentadas.
 - Senhas armazenadas com bcrypt; refresh tokens armazenados como hash; access tokens assinados com HS256.
 - Sessão do app armazenada cifrada com AES-GCM usando chave não exportável do Android Keystore.
-- A tela Comunidades está limpa e sem os rascunhos/avisos anteriores.
+- A interface usa componentes Compose próprios, sem a antiga mistura de contatos, servidores e conversas na mesma lista.
 - CI compila o APK e executa o fluxo de autenticação contra PostgreSQL.
 
-**Limites desta etapa:** não há envio de e-mail para verificação ou redefinição de senha, limitação distribuída de tentativas, domínio/API pública nem política de produção configurada. O campo `email_verified` continua falso até existir um fluxo real de verificação. Voz, vídeo, mensagens, comunidades remotas, permissões e moderação ainda não estão implementados. Não usar o serviço local em produção.
+**Limites desta etapa:** não há envio de e-mail para verificação ou redefinição de senha, limitação distribuída de tentativas, domínio/API pública nem política de produção configurada. O campo `email_verified` continua falso até existir um fluxo real de verificação. Voz, vídeo, mensagens e comunidades remotas dependem das rotas da API configurada; permissões e moderação ainda não estão implementados. Não usar o serviço local em produção.
 
 ## Rodar a API localmente
 
