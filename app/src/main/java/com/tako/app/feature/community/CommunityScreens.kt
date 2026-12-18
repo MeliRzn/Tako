@@ -959,19 +959,21 @@ private fun CallScreenOverlay(
                             active = speakerEnabled,
                             onClick = onToggleSpeaker
                         )
-                        if (videoCall && cameraEnabled) {
+                        if (videoCall) {
                             CallControlButton(
                                 icon = if (cameraEnabled) Icons.Filled.Videocam else Icons.Filled.VideocamOff,
                                 label = if (cameraEnabled) "Câmera ligada" else "Câmera desligada",
                                 active = cameraEnabled,
                                 onClick = onToggleCamera
                             )
-                            CallControlButton(
-                                icon = Icons.Filled.Cameraswitch,
-                                label = "Virar câmera",
-                                active = false,
-                                onClick = onSwitchCamera
-                            )
+                            if (cameraEnabled) {
+                                CallControlButton(
+                                    icon = Icons.Filled.Cameraswitch,
+                                    label = "Virar câmera",
+                                    active = false,
+                                    onClick = onSwitchCamera
+                                )
+                            }
                         }
                         CallControlButton(
                             icon = Icons.Filled.CallEnd,
