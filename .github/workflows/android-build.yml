@@ -61,11 +61,23 @@ jobs:
           fi
           exit "$result"
 
+      - name: Validate debug APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="app/build/outputs/apk/debug/app-debug.apk"
+          build_tools="$ANDROID_HOME/build-tools/35.0.0"
+          test -s "$apk"
+          unzip -t "$apk" >/dev/null
+          "$build_tools/apksigner" verify --verbose --print-certs "$apk"
+          "$build_tools/aapt" dump badging "$apk" | sed -n '1,12p'
+          sha256sum "$apk" | tee apk.sha256
+
       - name: Upload debug APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
-          name: tako-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+          archive: false
           if-no-files-found: error
           retention-days: 14
 
@@ -97,10 +109,10 @@ jobs:
 
       - name: Upload stable signed release APK
         if: ${{ steps.signed-release.outputs.built == 'true' }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
-          name: tako-release-apk
           path: app/build/outputs/apk/release/app-release.apk
+          archive: false
           if-no-files-found: error
           retention-days: 90
 
