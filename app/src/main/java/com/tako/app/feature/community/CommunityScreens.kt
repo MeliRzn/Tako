@@ -46,6 +46,11 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MicOff
+import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.material.icons.filled.VideocamOff
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
@@ -65,6 +70,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -86,10 +92,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.viewinterop.AndroidView
 import com.tako.app.data.remote.ChannelItem
 import com.tako.app.data.remote.ChatMessage
 import com.tako.app.data.remote.CommunityApi
 import com.tako.app.data.remote.CommunityItem
+import io.livekit.android.renderer.TextureViewRenderer
+import io.livekit.android.room.Room
+import io.livekit.android.room.track.VideoTrack
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
@@ -332,8 +342,18 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
         }.onFailure { error = it.message ?: "Não foi possível carregar mensagens." }
     }
     val callSession = remember(context) { LiveKitCallSession(context) }
+    val localVideo by callSession.localVideo.collectAsState()
+    val remoteVideo by callSession.remoteVideo.collectAsState()
+    val microphoneEnabled by callSession.microphoneEnabled.collectAsState()
+    val cameraEnabled by callSession.cameraEnabled.collectAsState()
+    val speakerEnabled by callSession.speakerEnabled.collectAsState()
     androidx.compose.runtime.DisposableEffect(callSession) {
-        onDispose { scope.launch { runCatching { callSession.disconnect() } } }
+        onDispose {
+            scope.launch {
+                runCatching { callSession.disconnect() }
+                CallForegroundService.stop(context)
+            }
+        }
     }
     androidx.compose.runtime.DisposableEffect(incomingCall?.optString("id")) {
         val ringtone = if (incomingCall != null) {
@@ -413,13 +433,16 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
                 if (grants.values.all { it }) {
                     runCatching {
                         if (pendingCallAccept) api.acceptCall(token, callId)
+                        val isVideoCall = call.optString("kind") == "video"
+                        CallForegroundService.start(context, isVideoCall)
                         val meeting = api.callMeeting(token, callId) as JSONObject
-                        callSession.connect(meeting.getString("url"), meeting.getString("token"), call.optString("kind") == "video")
+                        callSession.connect(meeting.getString("url"), meeting.getString("token"), isVideoCall)
                         activeCall = call
                         incomingCall = null
                         outgoingCall = null
                         callError = null
                     }.onFailure {
+                        CallForegroundService.stop(context)
                         callError = it.message ?: "Não foi possível conectar à ligação."
                         if (pendingCallAccept) runCatching { api.declineCall(token, callId) }
                         else runCatching { api.endCall(token, callId) }
@@ -446,6 +469,7 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
                     val currentActive = calls.firstOrNull { it.optString("id") == activeId }
                     if (currentActive == null || currentActive.optString("state") != "active") {
                         runCatching { callSession.disconnect() }
+                        CallForegroundService.stop(context)
                         activeCall = null
                     }
                 }
@@ -692,6 +716,15 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
             incoming = incomingCall != null,
             outgoing = outgoingCall != null && activeCall == null,
             connected = activeCall != null,
+            room = callSession.currentRoom(),
+            localVideo = localVideo,
+            remoteVideo = remoteVideo,
+            microphoneEnabled = microphoneEnabled,
+            cameraEnabled = cameraEnabled,
+            speakerEnabled = speakerEnabled,
+            onToggleMicrophone = { scope.launch { runCatching { callSession.toggleMicrophone() }.onFailure { callError = it.message } } },
+            onToggleSpeaker = { runCatching { callSession.toggleSpeaker() }.onFailure { callError = it.message } },
+            onToggleCamera = { scope.launch { runCatching { callSession.toggleCamera() }.onFailure { callError = it.message } } },
             onAccept = {
                 pendingCall = incomingCall
                 pendingCallAccept = true
@@ -712,6 +745,7 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
                 scope.launch {
                     runCatching { api.endCall(token, call.optString("id")) }
                     runCatching { callSession.disconnect() }
+                    CallForegroundService.stop(context)
                     activeCall = null
                     outgoingCall = null
                     incomingCall = null
