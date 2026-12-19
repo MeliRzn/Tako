@@ -18,9 +18,11 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.ConcurrentHashMap
 
 /** Android client for the documented /v1 API. All IDs are opaque server IDs. */
 class CommunityApi(private val auth: AuthApi) : AutoCloseable {
+    private val mediaCache = ConcurrentHashMap<String, ByteArray>()
     override fun close() = auth.close()
 
     private suspend fun request(method: String, path: String, token: String, body: JSONObject? = null): String {
@@ -57,11 +59,39 @@ class CommunityApi(private val auth: AuthApi) : AutoCloseable {
         ChannelItem(item.optString("id"), item.optString("name"), item.optString("mood"), item.optString("community"))
     }
 
+    suspend fun conversationDetails(token: String, currentUserId: String): List<ConversationSummary> =
+        JSONArray(request("GET", "/v1/conversations", token)).items { item ->
+            val channel = item.optJSONObject("channel")
+            val channelId = channel?.optString("id").orEmpty()
+            val members = item.optJSONArray("members") ?: channel?.optJSONArray("participants") ?: JSONArray()
+            val peers = (0 until members.length()).mapNotNull { index ->
+                val raw = members.optJSONObject(index) ?: return@mapNotNull null
+                val member = raw.optJSONObject("user") ?: raw
+                val id = member.optString("id").ifBlank { raw.optString("user_id") }
+                if (id.isBlank() || id == currentUserId) return@mapNotNull null
+                ConversationMember(
+                    id = id,
+                    name = member.optString("name").ifBlank { member.optString("handle") }.ifBlank { "Contato" },
+                    verified = member.optBoolean("verified", false)
+                )
+            }
+            val last = item.optJSONObject("last_message")
+            ConversationSummary(channelId, peers.firstOrNull(), members.length(), last?.optString("text").orEmpty(), item.optInt("unread", 0))
+        }.filter { it.channelId.isNotBlank() }
+
     suspend fun messages(token: String, channelId: String, after: Int = 0): List<ChatMessage> = JSONArray(
         request("GET", "/v1/channels/${channelId.pathPart()}/messages?after=$after", token)
     ).items { item ->
         val author = item.optJSONObject("author")
-        ChatMessage(item.optInt("id"), author?.optString("name").orEmpty().ifBlank { "Pessoa" }, item.optString("text"))
+        val voice = item.optJSONObject("voice")
+        ChatMessage(
+            item.optInt("id"),
+            author?.optString("name").orEmpty().ifBlank { "Pessoa" },
+            item.optString("text"),
+            author?.optString("id").orEmpty(),
+            item.optString("attachment"),
+            voice?.optInt("duration_ms") ?: 0
+        )
     }
 
     suspend fun createCommunity(token: String, name: String) =
@@ -80,6 +110,45 @@ class CommunityApi(private val auth: AuthApi) : AutoCloseable {
 
     suspend fun sendMessage(token: String, channelId: String, text: String) =
         postJson("/v1/channels/${channelId.pathPart()}/messages", token, JSONObject().put("text", text))
+
+    suspend fun sendAttachment(token: String, channelId: String, fileId: String, text: String = "") =
+        postJson("/v1/channels/${channelId.pathPart()}/messages", token, JSONObject().apply {
+            if (text.isNotBlank()) put("text", text)
+            put("attachment", fileId)
+        })
+
+    suspend fun sendVoiceAttachment(token: String, channelId: String, fileId: String, durationMs: Int) =
+        postJson("/v1/channels/${channelId.pathPart()}/messages", token, JSONObject()
+            .put("attachment", fileId)
+            .put("kind", "voice")
+            .put("duration_ms", durationMs.coerceAtLeast(0)))
+
+    suspend fun uploadProfileImage(token: String, kind: String, bytes: ByteArray, mimeType: String) {
+        require(kind == "avatar" || kind == "banner") { "Tipo de imagem inválido." }
+        val maxBytes = if (kind == "avatar") 4 * 1024 * 1024 else 8 * 1024 * 1024
+        require(bytes.isNotEmpty() && bytes.size <= maxBytes) { "Imagem vazia ou acima do limite permitido." }
+        val response = auth.client.put("${auth.baseUrl}/v1/me/$kind") {
+            bearerAuth(token)
+            contentType(ContentType.parse(mimeType))
+            setBody(bytes)
+        }
+        val body = response.bodyAsText()
+        if (response.status.value !in 200..299) throw AuthApiException(errorMessage(body, response.status.value), response.status.value)
+        mediaCache.clear()
+    }
+
+    suspend fun userImage(token: String, userId: String, kind: String): ByteArray {
+        require(kind == "avatar" || kind == "banner") { "Tipo de imagem inválido." }
+        val cacheKey = "$kind:$userId"
+        mediaCache[cacheKey]?.let { return it }
+        val response = auth.client.get("${auth.baseUrl}/v1/users/${userId.pathPart()}/$kind") {
+            bearerAuth(token)
+        }
+        if (response.status.value !in 200..299) throw AuthApiException(errorMessage(response.bodyAsText(), response.status.value), response.status.value)
+        val bytes = response.bodyAsBytes()
+        mediaCache[cacheKey] = bytes
+        return bytes
+    }
 
     suspend fun searchMessages(token: String, channelId: String, query: String) = getJson(
         "/v1/channels/${channelId.pathPart()}/search?q=${query.queryPart()}", token
@@ -129,14 +198,21 @@ class CommunityApi(private val auth: AuthApi) : AutoCloseable {
         if (starred) putJson(route, token) else delete(route, token)
     }
 
-    suspend fun uploadFile(token: String, channelId: String, bytes: ByteArray): JSONObject {
-        require(bytes.size <= 8 * 1024 * 1024) { "O arquivo excede o limite de 8 MiB." }
+    suspend fun uploadFile(token: String, channelId: String, bytes: ByteArray, mimeType: String = "application/octet-stream"): JSONObject {
+        require(bytes.isNotEmpty() && bytes.size <= 8 * 1024 * 1024) { "Arquivo vazio ou acima do limite de 8 MiB." }
         val response = auth.client.post("${auth.baseUrl}/v1/channels/${channelId.pathPart()}/files") {
-            bearerAuth(token); contentType(ContentType.Application.OctetStream); setBody(bytes)
+            bearerAuth(token); contentType(ContentType.parse(mimeType)); setBody(bytes)
         }
         val text = response.bodyAsText()
         if (response.status.value !in 200..299) throw AuthApiException(errorMessage(text, response.status.value), response.status.value)
         return JSONObject(text)
+    }
+
+    suspend fun badgeImage(token: String, kind: String): ByteArray {
+        require(kind == "verified" || kind == "founder") { "Selo inválido." }
+        val response = auth.client.get("${auth.baseUrl}/v1/badges/${kind}.png") { bearerAuth(token) }
+        if (response.status.value !in 200..299) throw AuthApiException(errorMessage(response.bodyAsText(), response.status.value), response.status.value)
+        return response.bodyAsBytes()
     }
 
     suspend fun downloadFile(token: String, fileId: String): ByteArray {
@@ -147,6 +223,16 @@ class CommunityApi(private val auth: AuthApi) : AutoCloseable {
 
     suspend fun createMeeting(token: String, channelId: String) =
         postJson("/v1/channels/${channelId.pathPart()}/meeting", token)
+
+    suspend fun createCall(token: String, dmId: String, kind: String) =
+        postJson("/v1/dms/${dmId.pathPart()}/calls", token, JSONObject().put("kind", kind))
+
+    suspend fun activeCalls(token: String) = getJson("/v1/calls?active=1", token)
+    suspend fun call(token: String, callId: String) = getJson("/v1/calls/${callId.pathPart()}", token)
+    suspend fun acceptCall(token: String, callId: String) = postJson("/v1/calls/${callId.pathPart()}/accept", token)
+    suspend fun declineCall(token: String, callId: String) = postJson("/v1/calls/${callId.pathPart()}/decline", token)
+    suspend fun endCall(token: String, callId: String) = postJson("/v1/calls/${callId.pathPart()}/end", token)
+    suspend fun callMeeting(token: String, callId: String) = postJson("/v1/calls/${callId.pathPart()}/meeting", token)
 
     suspend fun communityAudit(token: String, communityId: String) = getJson("/v1/communities/${communityId.pathPart()}/audit", token)
     suspend fun communityReports(token: String, communityId: String) = getJson("/v1/communities/${communityId.pathPart()}/reports", token)
@@ -211,5 +297,11 @@ private inline fun <T> JSONArray.items(transform: (JSONObject) -> T): List<T> =
     (0 until length()).mapNotNull { index -> optJSONObject(index)?.let(transform) }
 
 data class CommunityItem(val id: String, val name: String)
-data class ChannelItem(val id: String, val name: String, val mood: String, val communityId: String)
-data class ChatMessage(val id: Int, val author: String, val text: String)
+data class ConversationMember(val id: String, val name: String, val verified: Boolean)
+data class ConversationSummary(val channelId: String, val peer: ConversationMember?, val memberCount: Int, val lastMessage: String, val unread: Int)
+data class ChannelItem(
+    val id: String, val name: String, val mood: String, val communityId: String,
+    val peerId: String = "", val peerVerified: Boolean = false, val memberCount: Int = 0,
+    val lastMessage: String = "", val unreadCount: Int = 0
+)
+data class ChatMessage(val id: Int, val author: String, val text: String, val authorId: String = "", val attachment: String = "", val voiceDurationMs: Int = 0)

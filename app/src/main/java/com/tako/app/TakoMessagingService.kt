@@ -5,6 +5,8 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
 import android.net.Uri
+import android.media.AudioAttributes
+import android.media.RingtoneManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -46,7 +48,9 @@ class TakoMessagingService : FirebaseMessagingService() {
             if (channelId.isNotBlank()) appendQueryParameter("channel", channelId)
         }.build()
         val intent = Intent(this, MainActivity::class.java).setAction(Intent.ACTION_VIEW).setData(deepLink)
-        val pending = PendingIntent.getActivity(this, ids.incrementAndGet(), intent,
+        val callKey = callId.ifBlank { noticeId }
+        val notificationId = if (call && callKey.isNotBlank()) 200000 + (callKey.hashCode() and 0x3fffffff) else ids.incrementAndGet()
+        val pending = PendingIntent.getActivity(this, notificationId, intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val notification = NotificationCompat.Builder(this, notificationChannel)
             .setSmallIcon(R.drawable.ic_notification)
@@ -57,29 +61,49 @@ class TakoMessagingService : FirebaseMessagingService() {
             .setAutoCancel(true)
             .setContentIntent(pending)
             .setPriority(if (call) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT)
+            .setDefaults(if (call) 0 else NotificationCompat.DEFAULT_SOUND or NotificationCompat.DEFAULT_VIBRATE)
+            .setSilent(call)
             .build()
         ensureNotificationChannels()
         if (NotificationManagerCompat.from(this).areNotificationsEnabled()) {
-            NotificationManagerCompat.from(this).notify(ids.incrementAndGet(), notification)
+            NotificationManagerCompat.from(this).notify(notificationId, notification)
         }
     }
 
     private fun ensureNotificationChannels() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = getSystemService(NotificationManager::class.java)
+        val notificationSound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+        val notificationAudio = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
         listOf(
-            NotificationChannel(CHANNEL_MESSAGES, "Mensagens", NotificationManager.IMPORTANCE_DEFAULT),
-            NotificationChannel(CHANNEL_SOCIAL, "Social", NotificationManager.IMPORTANCE_DEFAULT),
-            NotificationChannel(CHANNEL_CALLS, "Chamadas", NotificationManager.IMPORTANCE_HIGH),
-            NotificationChannel(CHANNEL_SYSTEM, "Sistema", NotificationManager.IMPORTANCE_DEFAULT)
+            NotificationChannel(CHANNEL_MESSAGES, "Mensagens", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                setSound(notificationSound, notificationAudio)
+                enableVibration(true)
+            },
+            NotificationChannel(CHANNEL_SOCIAL, "Social", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                setSound(notificationSound, notificationAudio)
+                enableVibration(true)
+            },
+            NotificationChannel(CHANNEL_CALLS, "Chamadas", NotificationManager.IMPORTANCE_HIGH).apply {
+                setSound(null, null)
+                enableVibration(false)
+                lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
+            },
+            NotificationChannel(CHANNEL_SYSTEM, "Sistema", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                setSound(notificationSound, notificationAudio)
+                enableVibration(true)
+            }
         ).forEach(manager::createNotificationChannel)
     }
 
     companion object {
-        private const val CHANNEL_MESSAGES = "tako_messages"
-        private const val CHANNEL_SOCIAL = "tako_social"
-        private const val CHANNEL_CALLS = "tako_calls"
-        private const val CHANNEL_SYSTEM = "tako_system"
+        private const val CHANNEL_MESSAGES = "tako_messages_v2"
+        private const val CHANNEL_SOCIAL = "tako_social_v2"
+        private const val CHANNEL_CALLS = "tako_calls_v3"
+        private const val CHANNEL_SYSTEM = "tako_system_v2"
         private val ids = AtomicInteger(1000)
     }
 }
