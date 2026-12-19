@@ -1147,9 +1147,18 @@ private fun AttachmentMessage(api: CommunityApi, token: String, fileId: String, 
                 loading = true
                 scope.launch {
                     runCatching {
-                        val bytes = api.downloadFile(token, fileId)
-                        val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-                        if (decoded != null) image = decoded.asImageBitmap()
+                        val bytes = withContext(Dispatchers.IO) { api.downloadFile(token, fileId) }
+                        val decoded = withContext(Dispatchers.IO) {
+                            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                        }
+                        if (decoded != null) {
+                            image = decoded
+                            attachmentFile = null
+                        } else {
+                            attachmentFile = withContext(Dispatchers.IO) {
+                                File(context.cacheDir, "tako-attachment-$messageId").apply { writeBytes(bytes) }
+                            }
+                        }
                     }.onFailure { error = it.message ?: "Falha ao carregar arquivo." }
                     loading = false
                 }
