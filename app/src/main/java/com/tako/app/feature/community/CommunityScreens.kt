@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -290,6 +291,7 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
     var conversationChannelIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var selectedCommunityId by rememberSaveable { mutableStateOf("") }
     var selected by remember { mutableStateOf<ChannelItem?>(null) }
+    var lastLoadedMessageId by remember(selected?.id) { mutableIntStateOf(0) }
     var showAttachmentMenu by remember { mutableStateOf(false) }
     LaunchedEffect(selected?.id) { onConversationOpened(selected != null) }
     var messages by remember { mutableStateOf<List<ChatMessage>>(emptyList()) }
@@ -342,13 +344,25 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
         }.onSuccess { error = null }.onFailure { error = it.message ?: "Não foi possível carregar mensagens." }
         loading = false
     }
-    suspend fun refreshMessages(channel: ChannelItem) {
+    suspend fun refreshMessages(channel: ChannelItem, onlyNew: Boolean = false) {
         runCatching {
-            val loaded = api.messages(token, channel.id).sortedBy { it.id }
-            messages = loaded
-            val lastVisibleId = loaded.maxOfOrNull { it.id } ?: 0
-            if (lastVisibleId > 0) {
-                api.markRead(token, channel.id, lastVisibleId)
+            // WebSocket events carry a notification, not a reason to download the entire history.
+            // Fetch only IDs newer than the last message already rendered.
+            val after = if (onlyNew) lastLoadedMessageId else 0
+            val loaded = api.messages(token, channel.id, after).sortedBy { it.id }
+            if (onlyNew) {
+                if (loaded.isNotEmpty()) {
+                    val knownIds = messages.asSequence().map { it.id }.toHashSet()
+                    val additions = loaded.filterNot { it.id in knownIds }
+                    if (additions.isNotEmpty()) messages = (messages + additions).sortedBy { it.id }
+                }
+            } else {
+                messages = loaded
+            }
+            val newestId = loaded.maxOfOrNull { it.id } ?: 0
+            if (newestId > lastLoadedMessageId) lastLoadedMessageId = newestId
+            if (newestId > 0) {
+                api.markRead(token, channel.id, newestId)
                 channels = channels.map { if (it.id == channel.id) it.copy(unreadCount = 0) else it }
             }
         }.onFailure { error = it.message ?: "Não foi possível carregar mensagens." }
@@ -531,13 +545,15 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
     LaunchedEffect(token, selected?.id) {
         val active = selected ?: return@LaunchedEffect
         messages = emptyList()
+        lastLoadedMessageId = 0
         initialPositionRestored = false
         refreshMessages(active)
+        // Keep one socket per open conversation. On each event, request only the new rows.
         while (true) {
             runCatching {
                 api.liveEvents(token, active.id).collect { raw ->
                     val type = runCatching { JSONObject(raw).optString("type") }.getOrDefault("")
-                    if (type == "message") refreshMessages(active)
+                    if (type == "message") refreshMessages(active, onlyNew = true)
                 }
             }
             delay(2_000)
@@ -663,7 +679,7 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
         }
     } else {
         val channel = selected!!
-        Column(Modifier.fillMaxSize().background(Color.Black)) {
+        Column(Modifier.fillMaxSize().background(Color.Black).imePadding()) {
             Row(
                 Modifier.fillMaxWidth().height(58.dp).background(Panel).padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -1192,7 +1208,7 @@ private fun VoiceMessagePlayer(api: CommunityApi, token: String, fileId: String,
     }
 
     Row(
-        Modifier.width(290.dp).clip(RoundedCornerShape(18.dp)).background(Raised).padding(horizontal = 8.dp, vertical = 7.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Raised).padding(horizontal = 10.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         IconButton(
@@ -1300,7 +1316,11 @@ private fun MessageAvatar(api: CommunityApi, token: String, userId: String, name
     LaunchedEffect(token, userId) {
         if (userId.isNotBlank()) {
             runCatching { api.userImage(token, userId, "avatar") }
-                .onSuccess { bytes -> bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }
+                .onSuccess { bytes ->
+                    bitmap = withContext(Dispatchers.IO) {
+                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                    }
+                }
         }
     }
     Box(Modifier.size(38.dp).clip(CircleShape).background(Accent), contentAlignment = Alignment.Center) {
