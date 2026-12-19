@@ -86,6 +86,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -295,6 +296,7 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
     var showAttachmentMenu by remember { mutableStateOf(false) }
     LaunchedEffect(selected?.id) { onConversationOpened(selected != null) }
     var messages by remember { mutableStateOf<List<ChatMessage>>(emptyList()) }
+    val latestMessages = rememberUpdatedState(messages)
     val messageListState = rememberLazyListState()
     var initialPositionRestored by remember(selected?.id) { mutableStateOf(false) }
     var scrollToLatestRequest by remember { mutableIntStateOf(0) }
@@ -352,9 +354,9 @@ fun ConversationsScreen(api: CommunityApi, token: String, initialChannelId: Stri
             val loaded = api.messages(token, channel.id, after).sortedBy { it.id }
             if (onlyNew) {
                 if (loaded.isNotEmpty()) {
-                    val knownIds = messages.asSequence().map { it.id }.toHashSet()
+                    val knownIds = latestMessages.value.asSequence().map { it.id }.toHashSet()
                     val additions = loaded.filterNot { it.id in knownIds }
-                    if (additions.isNotEmpty()) messages = (messages + additions).sortedBy { it.id }
+                    if (additions.isNotEmpty()) messages = (latestMessages.value + additions).sortedBy { it.id }
                 }
             } else {
                 messages = loaded
@@ -1175,7 +1177,7 @@ private fun VoiceMessagePlayer(api: CommunityApi, token: String, fileId: String,
     var playbackError by remember(messageId) { mutableStateOf<String?>(null) }
     var positionMs by remember(messageId) { mutableStateOf(0) }
     var totalMs by remember(messageId) { mutableStateOf(durationMs.coerceAtLeast(1)) }
-    val bars = remember(fileId) { List(34) { index -> 5 + ((index * 17 + index * index * 3) % 19) } }
+    val bars = remember(fileId) { List(38) { index -> 7 + ((index * 17 + index * index * 3) % 22) } }
 
     fun safelyPause() {
         val current = player ?: return
@@ -1208,7 +1210,10 @@ private fun VoiceMessagePlayer(api: CommunityApi, token: String, fileId: String,
     }
 
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Raised).padding(horizontal = 10.dp, vertical = 9.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+            .background(Color(0xFF171722))
+            .border(1.dp, Color(0xFF302D42), RoundedCornerShape(18.dp))
+            .padding(horizontal = 10.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         IconButton(
@@ -1286,13 +1291,18 @@ private fun VoiceMessagePlayer(api: CommunityApi, token: String, fileId: String,
                     }
                 }
             },
-            modifier = Modifier.size(42.dp)
+            modifier = Modifier.size(44.dp).clip(CircleShape).background(Color(0xFF292443))
         ) {
             if (loading) CircularProgressIndicator(Modifier.size(22.dp), color = Accent, strokeWidth = 2.dp)
             else Icon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, contentDescription = if (playing) "Pausar áudio" else "Reproduzir áudio", tint = Accent, modifier = Modifier.size(29.dp))
         }
-        Column(Modifier.weight(1f)) {
-            Row(Modifier.fillMaxWidth().height(30.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Mensagem de voz", color = Color(0xFFE8E5F5), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.weight(1f))
+                Text("M4A", color = Color(0xFF9993B5), style = MaterialTheme.typography.labelSmall)
+            }
+            Row(Modifier.fillMaxWidth().height(34.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
                 bars.forEachIndexed { index, height ->
                     val played = index.toFloat() / bars.size <= positionMs.toFloat() / totalMs.coerceAtLeast(1)
                     Box(
@@ -1302,7 +1312,7 @@ private fun VoiceMessagePlayer(api: CommunityApi, token: String, fileId: String,
                 }
             }
             Text(
-                "${positionMs / 60000}:${((positionMs / 1000) % 60).toString().padStart(2, '0')} / ${totalMs / 60000}:${((totalMs / 1000) % 60).toString().padStart(2, '0')}",
+                "${positionMs / 60000}:${((positionMs / 1000) % 60).toString().padStart(2, '0')}  /  ${totalMs / 60000}:${((totalMs / 1000) % 60).toString().padStart(2, '0')}",
                 color = Color(0xFFB9B9C4), style = MaterialTheme.typography.labelSmall
             )
         }
