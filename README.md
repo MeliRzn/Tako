@@ -1,4 +1,5 @@
 # Tako · API de comunidades e chat em Go
+> [App Android e backend legado](ANDROID.md): o serviço em `backend/` usa `compose.legacy.yaml`. O Compose padrão usa a API Go da raiz. Não execute ambos na mesma porta.
 
 Este é o manual do servidor e do aplicativo. A referência completa está no fim desta página, com método, caminho, autorização, corpo e resposta de cada operação. O servidor também publica um catálogo em `/docs/` e o [OpenAPI 3.0.3](docs/openapi.json) para importar no Postman ou Insomnia. Configure a origem após importar; o contrato usa `/` e os caminhos já incluem `/v1`.
 

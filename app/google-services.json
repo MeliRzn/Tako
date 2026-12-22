@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1000580306205",
+    "project_id": "tako-511b4",
+    "storage_bucket": "tako-511b4.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1000580306205:android:771789b281ad1ea164bdf4",
+        "android_client_info": {
+          "package_name": "com.tako.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDhgQggLbQdi_F88Skpp1wyuXkyEW5D7J4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

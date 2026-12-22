@@ -6,3 +6,11 @@ tako.json*
 /backups/
 *.dump
 /secrets/
+.env.*
+!.env.example
+.gradle/
+local.properties
+**/build/
+**/out/
+backend/tako-api
+backend/coverage.out
