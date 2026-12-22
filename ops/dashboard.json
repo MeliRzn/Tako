@@ -1,0 +1,134 @@
+{
+  "title": "Tako API",
+  "uid": "tako-api",
+  "schemaVersion": 39,
+  "refresh": "30s",
+  "panels": [
+    {
+      "id": 1,
+      "title": "Requisi\u00e7\u00f5es por segundo",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tako"
+      },
+      "targets": [
+        {
+          "expr": "rate(tako_requests_total[5m])",
+          "refId": "A"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "id": 2,
+      "title": "WebSockets",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tako"
+      },
+      "targets": [
+        {
+          "expr": "tako_connections",
+          "refId": "A"
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "id": 3,
+      "title": "Contas",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tako"
+      },
+      "targets": [
+        {
+          "expr": "tako_accounts",
+          "refId": "A"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "id": 4,
+      "title": "Den\u00fancias",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tako"
+      },
+      "targets": [
+        {
+          "expr": "tako_reports",
+          "refId": "A"
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "id": 5,
+      "title": "Mensagens",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tako"
+      },
+      "targets": [
+        {
+          "expr": "tako_messages",
+          "refId": "A"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "id": 6,
+      "title": "Erros de entrega",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tako"
+      },
+      "targets": [
+        {
+          "expr": "increase(tako_delivery_errors_total[5m])",
+          "refId": "A"
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      }
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+*
+!*.go
+!go.mod
+!go.sum
+!call.html
+!client.mjs
+!docs/**
+!templates/**
+!badges/**

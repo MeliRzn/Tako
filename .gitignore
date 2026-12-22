@@ -1,4 +1,11 @@
+tako.json*
 .env
+/tako
+/uploads/
+
+/backups/
+*.dump
+/secrets/
 .env.*
 !.env.example
 .gradle/
